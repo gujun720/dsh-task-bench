@@ -1,0 +1,79 @@
+# Architecture
+
+`dsh-task-bench` is a DSH **bundle** with an empty Host half and one browser module.
+
+```text
+package.json          dsh.bundle.patch + dsh.client (platform: web, immediately)
+cordis.patch.yml      inserts the `workbench` row
+index.js              Host half: `export function apply() {}`
+client.js             Browser module: window.__ModuleLoader__.load({ id, factory })
+locale/*.json         Plugin Manager title/description/detail metadata
+icon.svg              Plugin icon
+```
+
+## Client module
+
+`client.js` is not a Node module and has no build step. It registers a lazy factory under the package id:
+
+```js
+window.__ModuleLoader__.load({
+  id: 'dsh-task-bench',
+  factory(require) {
+    const React = require('react');
+    // components + monitor
+    return { inject: [...], apply(ctx) { ... } };
+  },
+});
+```
+
+`inject` waits for the services the panel needs:
+
+| Service | Use |
+| --- | --- |
+| `ctx.sessions` | Session list (`SessionSummary`: title, cwd, running, updatedAt, retainedBy) |
+| `ctx.workspaces` | Workspace titles and paths, session → workspace membership |
+| `ctx.uiSession` | `sessionStatus` (running / pendingInteraction / completionUnread) |
+| `ctx.remote.session` | `state`, `wait`, `events`, `cancel` |
+| `ctx.uiWorkspace` | `openSession`, `startSession` |
+| `ctx.layout` | `selectPanel`, `panelInfo` |
+| `ctx.slots` / `ctx.locale` | Panel registration and localized copy |
+
+## UI registration
+
+The panel occupies two slots:
+
+- `main` with `key: 'workbench'` — the full page.
+- `sidebar.panellist` with `id: 'workbench'` — the sidebar entry and pending-count badge.
+
+Selecting the sidebar entry is handled by the layout because the ids match. The plugin also selects the panel once after its `main` registration, so a fresh page lands on Workbench.
+
+## Data flow
+
+1. `ctx.sessions.list` provides root sessions and running state.
+2. `poll()` every 2 s calls `session/state` for running sessions and reads `pendingInput` (`approval`, `question`, `other`). It also reads `ask_user_question` tool calls from the tail of the session log to show the question text.
+3. `rebuild()` joins sessions with workspaces, computes running/pending/recent rows, and publishes one immutable snapshot to a small observable store.
+4. The page slices the completion list to 6 rows and increases the limit on scroll (`loadMore`).
+5. `session/wait` is used lazily to read the last assistant message for visible completion cards.
+
+No session events are appended by the plugin.
+
+## Unread state
+
+Unread is intentionally client-side:
+
+```json
+// localStorage["dsh-workbench.unread.v1"]
+{ "session-id": 1795939909363 }
+```
+
+- Presence = unread; absence = read. The value is the detection time.
+- `ctx.uiSession.sessionStatus` is subscribed; a `running: true → false` transition marks the session unread unless its Conversation is the active view.
+- `ctx.uiSession` also exposes `completionUnread` for background completions; it is used as an extra signal.
+- Opening a session from the panel (`open`) or via the sidebar (`retainedBy.mainView` selection change) deletes the key.
+- A `storage` listener keeps multiple tabs in sync.
+
+Limitations: the state is per browser profile, not cross-device; completions that happen while the page is closed are not recorded; the timestamp is detection time, not `turn/end` time.
+
+## Why no Host service
+
+The panel only reads existing Remote APIs and Client services. Adding a Host service for unread would make the state cross-device but requires a storage schema, a Remote namespace, and merge/conflict rules. That is a deliberate next step, not part of 0.2.x.

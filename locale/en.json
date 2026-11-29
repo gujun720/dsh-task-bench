@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Workbench",
+    "description": "See running sessions, items waiting for you, and recent completions in one panel.",
+    "detail": "docs/DETAIL.en.md"
+  }
+}

@@ -1,0 +1,25 @@
+name: verify
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript
+        run: |
+          node --check client.js
+          node --check index.js
+      - name: Check manifests
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('package.json'))"
+          node -e "JSON.parse(require('fs').readFileSync('locale/zh.json'))"
+          node -e "JSON.parse(require('fs').readFileSync('locale/en.json'))"
+      - name: Check package contents
+        run: npm pack --dry-run
