@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-bench",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "A workbench panel for DeepSeek Harness: running tasks, items waiting for you, and unread completions.",
   "exports": {

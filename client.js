@@ -70,6 +70,7 @@ window.__ModuleLoader__.load({
       loadingOutput: '正在读取输出…',
       pendingFoot: '打开会话后作答',
       sourceWeb: 'Web',
+      ungrouped: '未分组',
     };
 
     const en = {
@@ -121,6 +122,7 @@ window.__ModuleLoader__.load({
       loadingOutput: 'Reading output…',
       pendingFoot: 'Open the session to answer',
       sourceWeb: 'Web',
+      ungrouped: 'Ungrouped',
     };
 
     let workbenchStore = null;
@@ -714,7 +716,7 @@ window.__ModuleLoader__.load({
           id: session.id,
           title: session.displayTitle,
           channel: channelOf(session.displayTitle),
-          workspaceName: ws ? ws.title : (baseName(session.cwd) || '未分组'),
+          workspaceName: ws ? ws.title : (baseName(session.cwd) || translate('ungrouped')),
           workspacePath: ws ? ws.path : (session.cwd || ''),
           updatedAt: session.updatedAt || 0,
         };

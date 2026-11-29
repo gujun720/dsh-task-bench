@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- Localize the ungrouped-workspace fallback (English now shows “Ungrouped”).
+- Refresh plugin metadata descriptions for the unread view.
+
 ## 0.2.1
 
 - Workbench panel with Running / Waiting for you / Unread / All.
