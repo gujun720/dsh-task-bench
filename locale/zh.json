@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "任务中心",
-    "description": "Task Bench（任务中心）：集中查看进行中、需要你处理、未读完成的任务。",
+    "description": "Task Bench（任务中心）：集中查看进行中、待处理、未读完成的任务。",
     "detail": "docs/DETAIL.md"
   }
 }

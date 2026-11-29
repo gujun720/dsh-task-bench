@@ -10,7 +10,7 @@
 
 ### 任务中心（Task Bench）
 
-一个给 DeepSeek Harness（DSH）用的集中任务面板：**进行中、需要你处理、未读 / 全部**。
+一个给 DeepSeek Harness（DSH）用的集中任务面板：**进行中、待处理、未读 / 全部**。
 
 #### 为什么
 
@@ -25,9 +25,10 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 #### 特性
 
 - **进行中**：`running` 的根会话，按最近活动排序；等待审批/回答的会话也保留在这里，并标为阻塞。
-- **需要你处理**：`approval` / `question` 按等待时间排序；提问卡尽量显示 `ask_user_question` 的原文和选项，点 `Answer →` 跳到会话作答。
+- **待处理**：`approval` / `question` 按等待时间排序；提问卡尽量显示 `ask_user_question` 的原文和选项，点 `Answer →` 跳到会话作答。
 - **未读 / 全部**：后台跑完、你还没打开的会话进入“未读”；打开即已读。默认 6 张，滚动到底自动加载更多；切到“全部”看所有最近完成。
 - **工作区名**：每张卡显示工作区名称和来源渠道，路径作为次要信息。
+- **桌面布局**：待处理在左、进行中在右，两列始终等高；手机端待处理在上，进行中在下。
 - **手机端**：单列布局，有待处理时排最前；右上角可直接新建任务。
 - **默认页**：登录/刷新后自动落在任务中心，不再先看到 New Session。
 - **停止**：进行中卡片可直接停止当前回合。
@@ -143,7 +144,7 @@ MIT
 
 ### Task Bench
 
-A focused task panel for DeepSeek Harness (DSH): **running tasks, tasks waiting for you, and unread / all completions**.
+A focused task panel for DeepSeek Harness (DSH): **running tasks, pending tasks, and unread / all completions**.
 
 #### Why
 
@@ -158,9 +159,10 @@ This plugin puts those three questions on one screen and adds an unread state fo
 #### Features
 
 - **Running** — root sessions with `running === true`, newest activity first. Sessions waiting for an approval or answer stay here and are marked as blocked.
-- **Waiting for you** — `approval` / `question` sessions sorted by wait time. Question cards show the `ask_user_question` text and options when available; `Answer →` opens the session to answer.
+- **Pending** — `approval` / `question` sessions sorted by wait time. Question cards show the `ask_user_question` text and options when available; `Answer →` opens the session to answer.
 - **Unread / All** — a session that finishes in the background while you are not viewing it becomes unread; opening it marks it read. Six cards by default, load more on scroll; switch to All to see every recent completion.
 - **Workspace names** — every card shows the workspace name and source channel; the path is secondary.
+- **Desktop layout** — Pending on the left and Running on the right, always equal height; on mobile Pending comes first.
 - **Mobile** — one column, pending items first when present, and `+ New task` in the top-right corner.
 - **Default page** — after login or refresh, Task Bench is selected instead of New Session.
 - **Stop** — stop the current turn directly from a running card.

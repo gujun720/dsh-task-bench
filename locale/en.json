@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Task Bench",
-    "description": "Task Bench shows running tasks, items waiting for you, and unread completions in one panel.",
+    "description": "Task Bench shows running, pending, and unread tasks in one panel.",
     "detail": "docs/DETAIL.en.md"
   }
 }

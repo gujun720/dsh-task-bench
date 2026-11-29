@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Rename the Chinese pending label to “待处理” (English: Pending).
+- Desktop: Pending moves to the left of Running; both columns keep equal height.
+- Mobile: Pending above Running, unchanged.
+
 ## 0.3.0
 
 - Rename the product to **Task Bench** (中文：**任务中心**).
