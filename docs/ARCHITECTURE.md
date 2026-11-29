@@ -45,7 +45,7 @@ The panel occupies two slots:
 - `main` with `key: 'workbench'` — the full page.
 - `sidebar.panellist` with `id: 'workbench'` — the sidebar entry and pending-count badge.
 
-Selecting the sidebar entry is handled by the layout because the ids match. The plugin also selects the panel once after its `main` registration, so a fresh page lands on Workbench.
+Selecting the sidebar entry is handled by the layout because the ids match. The plugin also selects the panel once after its `main` registration, so a fresh page lands on Task Bench.
 
 ## Data flow
 
@@ -62,7 +62,8 @@ No session events are appended by the plugin.
 Unread is intentionally client-side:
 
 ```json
-// localStorage["dsh-workbench.unread.v1"]
+// localStorage["dsh-task-bench.unread.v1"]
+// legacy fallback: dsh-workbench.unread.v1
 { "session-id": 1795939909363 }
 ```
 

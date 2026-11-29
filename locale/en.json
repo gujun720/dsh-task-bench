@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Workbench",
-    "description": "See running sessions, items waiting for you, and unread completions in one panel.",
+    "title": "Task Bench",
+    "description": "Task Bench shows running tasks, items waiting for you, and unread completions in one panel.",
     "detail": "docs/DETAIL.en.md"
   }
 }

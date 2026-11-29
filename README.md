@@ -2,9 +2,9 @@
 
 [![verify](https://github.com/gujun720/dsh-task-bench/actions/workflows/verify.yml/badge.svg)](https://github.com/gujun720/dsh-task-bench/actions/workflows/verify.yml)
 
-> 一个给 DeepSeek Harness（DSH）用的集中工作台：进行中、需要你处理、未读 / 全部。
+> **Task Bench（任务中心）**：一个给 DeepSeek Harness（DSH）用的集中任务面板 —— 进行中、需要你处理、未读 / 全部。
 >
-> A single Workbench panel for DeepSeek Harness: running sessions, items waiting for you, and unread completions.
+> Task Bench is a single panel for DeepSeek Harness: running tasks, items waiting for you, and unread completions.
 
 ## 为什么
 
@@ -14,7 +14,7 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 - 哪个在等我审批/回答？
 - 哪个跑完了但我还没看结果？
 
-这个插件把这三件事压成一屏，并给会话加了“未读完成”状态。默认落在工作台，手机上也是单列。
+这个插件把这三件事压成一屏，并给会话加了“未读完成”状态。默认落在任务中心，手机上也是单列。
 
 ## 特性
 
@@ -23,7 +23,7 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 - **未读 / 全部**：后台跑完、你还没打开的会话进入“未读”；打开即已读。默认 6 张，滚动到底自动加载更多；切到“全部”看所有最近完成。
 - **工作区名**：每张卡显示工作区名称和来源渠道，路径作为次要信息。
 - **手机端**：单列布局，有待处理时排最前；右上角可直接新建任务。
-- **默认页**：登录/刷新后自动落在 Workbench，不再先看到 New Session。
+- **默认页**：登录/刷新后自动落在任务中心，不再先看到 New Session。
 - **停止**：进行中卡片可直接停止当前回合。
 
 ## 安装
@@ -45,7 +45,7 @@ dsh plugin --profile web add -w /absolute/path/to/dsh-task-bench
 或在 DSH 的 **Plugins → Add plugin** 中选择本地目录。安装后：
 
 1. 重启 DSH 或刷新页面（客户端插件需要重新加载）；
-2. 侧栏出现 **Workbench**（中文界面为“工作台”）；
+2. 侧栏出现 **Task Bench**（中文界面为“任务中心”）；
 3. 刷新后默认就落在这个页面。
 
 ## 使用
@@ -62,13 +62,13 @@ dsh plugin --profile web add -w /absolute/path/to/dsh-task-bench
 目前是**纯浏览器侧**：
 
 ```json
-// localStorage["dsh-workbench.unread.v1"]
+// localStorage["dsh-task-bench.unread.v1"]
 { "session-...": 1795939909363 }
 ```
 
 - key 是会话 ID，value 是进入未读的时间戳；不在 map 里就是已读。
 - 插件订阅 `ctx.uiSession.sessionStatus`，观察到 `running: true → false`，且你当时没在看该会话，就记为未读。
-- 打开会话（工作台或侧栏）会删除对应 key。
+- 打开会话（任务中心或侧栏）会删除对应 key。
 - 多标签页通过 `storage` 事件同步。
 
 边界：
@@ -82,7 +82,7 @@ dsh plugin --profile web add -w /absolute/path/to/dsh-task-bench
 
 ```mermaid
 flowchart LR
-  UI[Workbench panel] --> S[ctx.sessions / session.state]
+  UI[Task Bench panel] --> S[ctx.sessions / session.state]
   UI --> W[ctx.workspaces]
   UI --> U[ctx.uiSession.sessionStatus]
   UI --> L[localStorage unread map]
@@ -99,7 +99,7 @@ flowchart LR
 ## 兼容与边界
 
 - 仅 Web profile；依赖 `session`、`workspaces`、`uiSession`、`uiWorkspace`、`layout` 客户端服务。
-- 不在工作台里直接批准/回答问题；点“处理/Answer”跳到会话，这是当前版本的刻意取舍。
+- 不在任务中心里直接批准/回答问题；点“处理/Answer”跳到会话，这是当前版本的刻意取舍。
 - 不聚合子 Agent：它们折叠在父会话下。
 - 未读状态不写入 Host，不适合多用户/多设备共享。
 

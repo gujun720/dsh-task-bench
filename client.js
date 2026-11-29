@@ -4,10 +4,11 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const h = React.createElement;
 
-    const NS = 'dsh.workbench';
+    const NS = 'dsh.task-bench';
     const PANEL_ID = 'workbench';
     const CHANNEL_RE = /^(飞书|微信|钉钉|企业微信|企微|QQ|Slack|Telegram|Discord|WhatsApp|iMessage|Matrix)\s*·\s*/;
-    const UNREAD_KEY = 'dsh-workbench.unread.v1';
+    const UNREAD_KEY = 'dsh-task-bench.unread.v1';
+    const LEGACY_UNREAD_KEY = 'dsh-workbench.unread.v1';
 
     const EMPTY = Object.freeze({
       phase: 'loading',
@@ -22,8 +23,8 @@ window.__ModuleLoader__.load({
     });
 
     const zh = {
-      panel: '工作台',
-      title: '工作台',
+      panel: '任务中心',
+      title: '任务中心',
       newTask: '新任务',
       newTaskFailed: '新建任务失败',
       subtitle: '{running} 个进行中 · {pending} 个需要你处理 · {unread} 个未读完成',
@@ -74,8 +75,8 @@ window.__ModuleLoader__.load({
     };
 
     const en = {
-      panel: 'Workbench',
-      title: 'Workbench',
+      panel: 'Task Bench',
+      title: 'Task Bench',
       newTask: 'New task',
       newTaskFailed: 'Could not start a new task',
       subtitle: '{running} running · {pending} waiting for you · {unread} unread',
@@ -126,7 +127,7 @@ window.__ModuleLoader__.load({
     };
 
     let workbenchStore = null;
-    let landedOnWorkbench = false;
+    let landedOnTaskBench = false;
     let translate = function (key) { return key; };
     let workbenchActions = {
       open: function () {},
@@ -239,7 +240,7 @@ window.__ModuleLoader__.load({
       }, h('path', { d: 'M12 5v14M5 12h14' }));
     }
 
-    function WorkbenchIcon(props) {
+    function TaskBenchIcon(props) {
       const size = (props && props.size) || 16;
       const snap = useStore(workbenchStore);
       const count = snap.pending.length;
@@ -368,7 +369,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function WorkbenchPage(props) {
+    function TaskBenchPage(props) {
       const snap = useStore(workbenchStore);
       const now = useNow();
       const [recentFilter, setRecentFilter] = React.useState('unread');
@@ -605,7 +606,7 @@ window.__ModuleLoader__.load({
 
       function loadUnreadMap() {
         try {
-          const raw = window.localStorage.getItem(UNREAD_KEY);
+          const raw = window.localStorage.getItem(UNREAD_KEY) || window.localStorage.getItem(LEGACY_UNREAD_KEY);
           const parsed = raw ? JSON.parse(raw) : {};
           return parsed && typeof parsed === 'object' ? parsed : {};
         } catch (error) {
@@ -962,7 +963,7 @@ window.__ModuleLoader__.load({
         const unsubscribeStatus = ctx.uiSession.sessionStatus.subscribe(onSessionStatus);
         onSessionStatus();
         const onStorage = function (event) {
-          if (event.key !== UNREAD_KEY) return;
+          if (event.key !== UNREAD_KEY && event.key !== LEGACY_UNREAD_KEY) return;
           const next = loadUnreadMap();
           Object.keys(unreadMap).forEach(function (key) { delete unreadMap[key]; });
           Object.assign(unreadMap, next);
@@ -1059,11 +1060,11 @@ window.__ModuleLoader__.load({
             name: 'main',
             key: PANEL_ID,
             locale: NS,
-          }, WorkbenchPage);
-          if (!landedOnWorkbench) {
+          }, TaskBenchPage);
+          if (!landedOnTaskBench) {
             setTimeout(function () {
-              if (landedOnWorkbench) return;
-              landedOnWorkbench = true;
+              if (landedOnTaskBench) return;
+              landedOnTaskBench = true;
               try {
                 if (ctx.layout.panelInfo.getSnapshot().activePanelId !== PANEL_ID) {
                   ctx.layout.selectPanel(PANEL_ID);
@@ -1082,7 +1083,7 @@ window.__ModuleLoader__.load({
             order: 5,
             label: function () { return translate('panel'); },
             locale: NS,
-          }, WorkbenchIcon);
+          }, TaskBenchIcon);
         });
       },
     };
