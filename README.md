@@ -1,5 +1,7 @@
 # dsh-task-bench
 
+[![verify](https://github.com/gujun720/dsh-task-bench/actions/workflows/verify.yml/badge.svg)](https://github.com/gujun720/dsh-task-bench/actions/workflows/verify.yml)
+
 > 一个给 DeepSeek Harness（DSH）用的集中工作台：进行中、需要你处理、未读 / 全部。
 >
 > A single Workbench panel for DeepSeek Harness: running sessions, items waiting for you, and unread completions.
