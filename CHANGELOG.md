@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Support DeepSeek Harness 0.4: migrate Cordis client service keys to the `:` separator (`remote:session`, `uiSession:sessionStatus`) and declare the required `uiSession:sessionStatus` injection for 0.3+. Requires DSH `>= 0.4.0-rc.2`.
+
 ## 0.3.1
 
 - Rename the Chinese pending label to “待处理” (English: Pending).

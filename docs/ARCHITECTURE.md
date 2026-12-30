@@ -38,6 +38,8 @@ window.__ModuleLoader__.load({
 | `ctx.layout` | `selectPanel`, `panelInfo` |
 | `ctx.slots` / `ctx.locale` | Panel registration and localized copy |
 
+In the `inject` list the Cordis service keys use the `:` separator (`remote:session`, `uiSession:sessionStatus`); the panel still reads them as `ctx.remote.session` and `ctx.uiSession.sessionStatus`.
+
 ## UI registration
 
 The panel occupies two slots:

@@ -1046,7 +1046,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'remote', 'remote.session', 'sessions', 'workspaces', 'uiWorkspace', 'layout', 'uiSession'],
+      inject: ['slots', 'locale', 'remote', 'remote:session', 'sessions', 'workspaces', 'uiWorkspace', 'layout', 'uiSession', 'uiSession:sessionStatus'],
       apply: function (ctx) {
         translate = ctx.locale.bind(NS);
         ctx.effect(function () { return ctx.locale.register(NS, { zh: zh, en: en }); }, 'workbench: dictionaries');

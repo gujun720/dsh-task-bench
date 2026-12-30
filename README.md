@@ -35,7 +35,7 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 
 #### 安装
 
-要求：DSH `>= 0.2.0-rc.1`，Web profile，Node `>= 22.19`。
+要求：DSH `>= 0.4.0-rc.2`，Web profile，Node `>= 22.19`。
 
 从 npm（发布后）：
 
@@ -169,7 +169,7 @@ This plugin puts those three questions on one screen and adds an unread state fo
 
 #### Install
 
-Requirements: DSH `>= 0.2.0-rc.1`, Web profile, Node `>= 22.19`.
+Requirements: DSH `>= 0.4.0-rc.2`, Web profile, Node `>= 22.19`.
 
 From npm (once published):
 
