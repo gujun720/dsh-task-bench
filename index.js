@@ -7,6 +7,8 @@
  * `/app/task-core` for the Desktop shell.
  */
 import { TaskCore, TaskCoreError, resolveTaskCorePath } from './task-core.js';
+import { MemoryService } from './memory-service.js';
+import { createTaskTools } from './agent-tools.js';
 
 export const name = 'task-core';
 export const inject = [
@@ -58,7 +60,7 @@ function readBody(req) {
   });
 }
 
-async function dispatch(core, method, payload) {
+async function dispatch(core, memory, method, payload) {
   switch (method) {
     case 'snapshot':
       return await core.snapshot({ refresh: payload.refresh === true });
@@ -70,18 +72,49 @@ async function dispatch(core, method, payload) {
       return await core.createTask(payload);
     case 'updateTask':
       return await core.updateTask(payload);
+    case 'taskAction':
+      return await core.taskAction({ ...payload, actor: 'user' });
     case 'startTask':
       return await core.startTask(payload);
     case 'createTaskFromSession':
       return await core.createTaskFromSession(payload);
     case 'linkSession':
       return await core.linkSession(payload);
+    case 'unlinkSession':
+      return await core.unlinkSession(payload);
+    case 'memorySnapshot':
+      return { ...(await core.memorySnapshot(payload)), extractor: memory.status(payload.projectId) };
+    case 'searchMemory':
+      return await core.searchMemory(payload);
+    case 'promoteMemoryCandidate':
+      return await core.promoteMemoryCandidate(payload);
+    case 'rejectMemoryCandidate':
+      return await core.rejectMemoryCandidate(payload);
+    case 'archiveMemoryItem':
+      return await core.archiveMemoryItem(payload);
+    case 'listMemoryJobs':
+      return core.listMemoryJobs(payload);
+    case 'setProjectMemoryPolicy':
+      return await core.setProjectMemoryPolicy(payload);
+    case 'requestExtraction':
+      return await memory.requestExtraction(payload);
+    case 'extractMemory':
+      return await memory.requestExtraction({ sessionId: payload.sessionId });
+    case 'backfillMemory':
+      return await memory.requestExtraction(payload);
+    case 'startBackfill':
+      return await memory.requestExtraction(payload);
+    case 'memoryStatus':
+      return {
+        extractor: memory.status(payload.projectId),
+        memory: (await core.snapshot({ refresh: false })).memory,
+      };
     default:
       throw new TaskCoreError('unknown_method', `Unknown Task Core method: ${method}`);
   }
 }
 
-function createRouteHandler(core, basePath, log) {
+function createRouteHandler(core, memory, basePath, log) {
   return async function taskCoreRoute(req, res) {
     if (req.method !== 'POST') {
       res.writeHead(405, { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' });
@@ -131,7 +164,7 @@ function createRouteHandler(core, basePath, log) {
 
     try {
       await core.start();
-      const value = await dispatch(core, endpoint, payload);
+      const value = await dispatch(core, memory, endpoint, payload);
       sendJson(res, 200, { ok: true, value });
     } catch (error) {
       if (!(error instanceof TaskCoreError)) {
@@ -167,6 +200,35 @@ export function apply(ctx) {
     statePath: resolveTaskCorePath(),
     log,
   });
+  const memory = new MemoryService({
+    core,
+    sessionQuery: ctx.sessionQuery,
+    llm: ctx.get('llm') ?? null,
+    resolveRoute: async () => {
+      const selection = ctx.get('agentDefaultModel')?.currentSelection?.();
+      if (!selection?.provider || !selection?.model) return null;
+      return {
+        route: {
+          provider: selection.provider,
+          model: selection.model,
+          reasoningEffort: 'low',
+        },
+      };
+    },
+    getAgent: sessionId => ctx.get('agents')?.get?.(sessionId) ?? null,
+    log,
+  });
+  core.onSessionChanged = sessionId => memory.handleSessionChanged(sessionId);
+  core.onMemoryChanged = payload => memory.handleMemoryChanged(payload);
+  if (ctx.get('llm')) memory.start();
+  ctx.inject(['llm'], scope => {
+    const llm = scope.get('llm') ?? scope.llm ?? null;
+    if (llm) {
+      memory.llm = llm;
+      memory.start();
+      memory.scheduleDrain();
+    }
+  });
 
   ctx.effect(() => {
     const disposers = [];
@@ -176,7 +238,7 @@ export function apply(ctx) {
           kind: 'prefix',
           path: basePath,
           auth: 'required',
-          handler: createRouteHandler(core, basePath, log),
+          handler: createRouteHandler(core, memory, basePath, log),
         }));
       }
     } catch (error) {
@@ -200,7 +262,35 @@ export function apply(ctx) {
           // The route may already be gone.
         }
       }
+      memory.dispose();
       void core.close();
     };
   }, 'task-core: SQLite ledger and routes');
+
+  ctx.effect(() => {
+    const offSession = ctx.on('session/event', (session, event) => {
+      if (event?.type === 'turn/end' && typeof session?.id === 'string') {
+        memory.scheduleSession(session.id);
+      }
+    });
+    const offAgent = ctx.on('agent/created', ({ agent }) => {
+      if (agent?.session?.id) void memory.onAgentCreated(agent);
+    });
+    return () => {
+      if (typeof offSession === 'function') offSession();
+      if (typeof offAgent === 'function') offAgent();
+    };
+  }, 'task-core: memory triggers');
+
+  ctx.inject(['tools'], scope => {
+    const tools = scope.get('tools') ?? scope.tools ?? null;
+    if (!tools || typeof tools.register !== 'function') return;
+    for (const definition of createTaskTools(core)) {
+      try {
+        tools.register(definition);
+      } catch (error) {
+        log(`task-core: could not register tool ${definition.name}: ${error?.message ?? String(error)}`);
+      }
+    }
+  });
 }

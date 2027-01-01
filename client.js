@@ -58,6 +58,20 @@ window.__ModuleLoader__.load({
       return count === 1 ? t('taskSessionCountOne') : t('taskSessionCount', { n: count || 0 });
     }
 
+    function memoryKindLabel(t, kind) {
+      switch (kind) {
+        case 'decision': return t('memoryKindDecision');
+        case 'constraint': return t('memoryKindConstraint');
+        case 'convention': return t('memoryKindConvention');
+        case 'fact': return t('memoryKindFact');
+        case 'failed_approach': return t('memoryKindFailedApproach');
+        case 'open_question': return t('memoryKindOpenQuestion');
+        case 'artifact': return t('memoryKindArtifact');
+        case 'summary': return t('memoryKindSummary');
+        default: return kind || '';
+      }
+    }
+
     const EMPTY = Object.freeze({
       phase: 'loading',
       rows: [],
@@ -170,6 +184,55 @@ window.__ModuleLoader__.load({
       taskSessionCount: '{n} 个会话',
       taskSessionCountOne: '1 个会话',
       taskChip: '任务归属',
+      noLinkedSession: '未关联会话',
+      taskSessions: '任务会话',
+      linkedSessions: '已关联会话',
+      linkExistingSession: '关联已有会话',
+      linkSessionAction: '关联会话',
+      createSessionAndLink: '新建会话并关联',
+      noLinkedSessions: '还没有关联会话',
+      noLinkableSessions: '没有可关联的会话',
+      sessionRolePrimary: '主会话',
+      sessionRoleSubagent: '子 Agent',
+      unnamedSession: '未命名会话',
+      submitReview: '提交验收',
+      accept: '验收通过',
+      sendBack: '退回',
+      unlink: '移出',
+      unlinkTask: '移出当前任务',
+      newTaskSessionHint: '创建后可在任务卡上关联已有会话，或直接开始一个新会话。',
+      searchSessions: '搜索会话',
+      memory: '记忆',
+      memoryTitle: '项目与任务记忆',
+      memoryPendingSection: '待确认',
+      memoryActiveSection: '已沉淀',
+      memoryApprove: '采纳',
+      memoryReject: '忽略',
+      memoryArchive: '归档',
+      memoryNoPending: '没有待确认的记忆',
+      memoryNoActive: '还没有已沉淀的记忆',
+      memoryScopeProject: '项目',
+      memoryScopeTask: '任务',
+      memoryKindDecision: '决策',
+      memoryKindConstraint: '约束',
+      memoryKindConvention: '约定',
+      memoryKindFact: '事实',
+      memoryKindFailedApproach: '失败尝试',
+      memoryKindOpenQuestion: '待解决问题',
+      memoryKindArtifact: '产物',
+      memoryKindSummary: '摘要',
+      memoryExtract: '扫描历史会话',
+      memoryExtracting: '正在扫描 {processed}/{total}',
+      memoryExtractStarted: '已开始扫描 {total} 个会话',
+      memoryExtractFailed: '扫描历史记忆失败',
+      memoryExtractEmpty: '没有可扫描的已关联会话',
+      memoryConfidence: '置信度 {n}%',
+      memoryScanning: '扫描中…',
+      memoryPolicyLabel: '项目记忆策略',
+      memoryPolicyHybrid: '混合（项目候选需确认）',
+      memoryPolicyAuto: '自动采纳',
+      memoryPolicyManual: '全部人工确认',
+      memoryPolicyHint: '任务记忆会自动采纳；项目记忆按此策略处理。',
       taskTitleRequired: '请填写任务标题',
       projectNameRequired: '请填写项目名称',
       lifecyclePlanned: '待开始',
@@ -279,6 +342,55 @@ window.__ModuleLoader__.load({
       taskSessionCount: '{n} sessions',
       taskSessionCountOne: '1 session',
       taskChip: 'Task assignment',
+      noLinkedSession: 'No linked session',
+      taskSessions: 'Task sessions',
+      linkedSessions: 'Linked sessions',
+      linkExistingSession: 'Link an existing session',
+      linkSessionAction: 'Link session',
+      createSessionAndLink: 'New session and link',
+      noLinkedSessions: 'No linked sessions yet',
+      noLinkableSessions: 'No sessions available to link',
+      sessionRolePrimary: 'Primary',
+      sessionRoleSubagent: 'Subagent',
+      unnamedSession: 'Untitled session',
+      submitReview: 'Submit for review',
+      accept: 'Accept',
+      sendBack: 'Send back',
+      unlink: 'Unlink',
+      unlinkTask: 'Unlink from task',
+      newTaskSessionHint: 'After creation, link an existing session from the task card or start a new one.',
+      searchSessions: 'Search sessions',
+      memory: 'Memory',
+      memoryTitle: 'Project and task memory',
+      memoryPendingSection: 'Pending review',
+      memoryActiveSection: 'Active memory',
+      memoryApprove: 'Approve',
+      memoryReject: 'Dismiss',
+      memoryArchive: 'Archive',
+      memoryNoPending: 'No memory waiting for review',
+      memoryNoActive: 'No active memory yet',
+      memoryScopeProject: 'Project',
+      memoryScopeTask: 'Task',
+      memoryKindDecision: 'Decision',
+      memoryKindConstraint: 'Constraint',
+      memoryKindConvention: 'Convention',
+      memoryKindFact: 'Fact',
+      memoryKindFailedApproach: 'Failed approach',
+      memoryKindOpenQuestion: 'Open question',
+      memoryKindArtifact: 'Artifact',
+      memoryKindSummary: 'Summary',
+      memoryExtract: 'Scan history',
+      memoryExtracting: 'Scanning {processed}/{total}',
+      memoryExtractStarted: 'Started scanning {total} sessions',
+      memoryExtractFailed: 'Could not scan historical memory',
+      memoryExtractEmpty: 'No linked sessions to scan',
+      memoryConfidence: 'Confidence {n}%',
+      memoryScanning: 'Scanning…',
+      memoryPolicyLabel: 'Project memory policy',
+      memoryPolicyHybrid: 'Hybrid (review project candidates)',
+      memoryPolicyAuto: 'Auto-accept',
+      memoryPolicyManual: 'Review everything',
+      memoryPolicyHint: 'Task memory is accepted automatically; project memory follows this policy.',
       taskTitleRequired: 'Task title is required',
       projectNameRequired: 'Project name is required',
       lifecyclePlanned: 'Planned',
@@ -598,7 +710,17 @@ window.__ModuleLoader__.load({
           h('div', { className: 'tb-note' }, task.title)
         ));
         children.push(h('div', { className: 'tb-field' },
-          h('button', { type: 'button', className: 'tb-btn', onClick: props.onOpenBoard }, t('openTaskBoard'))
+          h('div', { className: 'tb-row-actions' },
+            h('button', { type: 'button', className: 'tb-btn', onClick: props.onOpenBoard }, t('openTaskBoard')),
+            isSubagent
+              ? null
+              : h('button', {
+                type: 'button',
+                className: 'tb-btn',
+                disabled: props.busy,
+                onClick: props.onUnlink,
+              }, t('unlinkTask'))
+          )
         ));
       } else if (isSubagent) {
         children.push(h('div', { className: 'tb-note' }, t('subagentTaskNote')));
@@ -734,6 +856,25 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function unlinkTask() {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+          await coreCall('unlinkSession', { sessionId });
+          await refreshInfo();
+          try {
+            setSnapshot(await coreCall('snapshot', { refresh: false }));
+          } catch {
+            // The assignment dialog still works with its previous task list.
+          }
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
       if (!sessionId || !info) return null;
       const project = info.project;
       const task = info.task;
@@ -762,6 +903,7 @@ window.__ModuleLoader__.load({
           onClose: function () { setOpen(false); setError(null); },
           onCreate: createTask,
           onLink: linkTask,
+          onUnlink: unlinkTask,
           onOpenBoard: function () {
             setOpen(false);
             if (taskBoardRuntime?.openTaskBoard) taskBoardRuntime.openTaskBoard();
@@ -955,6 +1097,7 @@ window.__ModuleLoader__.load({
             })
           )
         ),
+        h('div', { className: 'tb-note' }, t('newTaskSessionHint')),
         error ? h('div', { className: 'tb-error' }, String(error.message || error)) : null
       );
     }
@@ -1049,6 +1192,371 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function SessionsDialog(props) {
+      const t = translate;
+      const task = props.task;
+      const sessions = props.sessions || [];
+      const [busy, setBusy] = React.useState(null);
+      const [error, setError] = React.useState(null);
+      const [query, setQuery] = React.useState('');
+      const linked = task.sessions || [];
+      const needle = query.trim().toLowerCase();
+      const linkable = sessions
+        .filter(function (session) {
+          return !session.taskId && session.origin !== 'subagent';
+        })
+        .filter(function (session) {
+          if (!needle) return true;
+          return `${session.title || ''}\n${session.projectName || ''}`.toLowerCase().includes(needle);
+        })
+        .slice()
+        .sort(function (left, right) {
+          const leftProject = left.projectId === task.projectId ? 0 : 1;
+          const rightProject = right.projectId === task.projectId ? 0 : 1;
+          return leftProject - rightProject || (right.lastEventAt || 0) - (left.lastEventAt || 0);
+        });
+
+      async function run(key, operation) {
+        if (busy) return;
+        setBusy(key);
+        setError(null);
+        try {
+          await operation();
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(null);
+        }
+      }
+
+      function unlink(sessionId) {
+        return run('unlink:' + sessionId, async function () {
+          await coreCall('unlinkSession', { sessionId });
+          await props.onChanged();
+        });
+      }
+
+      function link(sessionId) {
+        return run('link:' + sessionId, async function () {
+          await coreCall('linkSession', { sessionId, taskId: task.id });
+          await props.onChanged();
+        });
+      }
+
+      function startSession() {
+        return run('start', async function () {
+          const result = await props.onStartSession();
+          props.onClose();
+          if (result?.sessionId) props.onOpenSession(result.sessionId);
+        });
+      }
+
+      return h(CoreDialog, {
+        title: t('taskSessions'),
+        onClose: props.onClose,
+        Portal: props.Portal,
+        footer: h('button', { type: 'button', className: 'tb-btn', onClick: props.onClose }, t('close')),
+      },
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('currentTask')),
+          h('div', { className: 'tb-note' }, task.title)
+        ),
+        h('div', { className: 'tb-field' },
+          h('div', { className: 'tb-row-actions' },
+            h('button', {
+              type: 'button',
+              className: 'tb-btn',
+              disabled: !!busy,
+              onClick: function () { void startSession(); },
+            }, t('createSessionAndLink'))
+          )
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('linkedSessions'))
+        ),
+        linked.length === 0
+          ? h('div', { className: 'tb-note' }, t('noLinkedSessions'))
+          : h('div', { className: 'tb-linklist' }, linked.map(function (session) {
+            const subagent = session.role === 'subagent' || session.origin === 'subagent';
+            return h('div', { className: 'tb-linkitem tb-linkitem-static', key: session.id },
+              h('div', { className: 'tb-linkitem-main' },
+                h('span', { className: 'tb-linkitem-title', title: session.title || t('unnamedSession') }, session.title || t('unnamedSession')),
+                h('span', { className: 'tb-linkitem-meta' },
+                  h('span', null, subagent ? t('sessionRoleSubagent') : t('sessionRolePrimary'))
+                )
+              ),
+              h('div', { className: 'tb-row-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'tb-btn',
+                  onClick: function () { props.onOpenSession(session.id); },
+                }, t('openSession')),
+                subagent
+                  ? null
+                  : h('button', {
+                    type: 'button',
+                    className: 'tb-btn',
+                    disabled: !!busy,
+                    onClick: function () { void unlink(session.id); },
+                  }, t('unlink'))
+              )
+            );
+          })),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('linkExistingSession')),
+          h('input', {
+            className: 'tb-input',
+            value: query,
+            placeholder: t('searchSessions'),
+            onChange: function (event) { setQuery(event.target.value); },
+          })
+        ),
+        linkable.length === 0
+          ? h('div', { className: 'tb-note' }, t('noLinkableSessions'))
+          : h('div', { className: 'tb-linklist' }, linkable.slice(0, 50).map(function (session) {
+            return h('div', { className: 'tb-linkitem tb-linkitem-static', key: session.id },
+              h('div', { className: 'tb-linkitem-main' },
+                h('span', { className: 'tb-linkitem-title', title: session.title || t('unnamedSession') }, session.title || t('unnamedSession')),
+                h('span', { className: 'tb-linkitem-meta' },
+                  h('span', null, session.projectName || t('taskUnassigned'))
+                )
+              ),
+              h('div', { className: 'tb-row-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'tb-btn',
+                  disabled: !!busy,
+                  onClick: function () { void link(session.id); },
+                }, t('linkSessionAction'))
+              )
+            );
+          })),
+        error ? h('div', { className: 'tb-error' }, String(error.message || error)) : null
+      );
+    }
+
+    function MemoryDialog(props) {
+      const t = translate;
+      const projects = props.projects || [];
+      const [projectId, setProjectId] = React.useState(props.initialProjectId || 'all');
+      const [data, setData] = React.useState(null);
+      const [loading, setLoading] = React.useState(true);
+      const [error, setError] = React.useState(null);
+      const [busy, setBusy] = React.useState(false);
+      const [scanNotice, setScanNotice] = React.useState(null);
+      const currentProject = projectId === 'all'
+        ? null
+        : projects.find(function (project) { return project.id === projectId; }) || null;
+      const [policy, setPolicy] = React.useState(currentProject?.memoryPolicy || 'hybrid');
+
+      React.useEffect(function () {
+        setPolicy(currentProject?.memoryPolicy || 'hybrid');
+      }, [projectId, currentProject?.memoryPolicy]);
+
+      const load = React.useCallback(function () {
+        return coreCall('memorySnapshot', { projectId: projectId === 'all' ? undefined : projectId })
+          .then(function (value) {
+            setData(value);
+            setError(null);
+            setLoading(false);
+          })
+          .catch(function (err) {
+            setError(err);
+            setLoading(false);
+          });
+      }, [projectId]);
+
+      React.useEffect(function () {
+        setLoading(true);
+        void load();
+        const timer = window.setInterval(function () { void load(); }, 3000);
+        return function () { window.clearInterval(timer); };
+      }, [load]);
+
+      async function decide(candidateId, action) {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+          await coreCall(action === 'promote' ? 'promoteMemoryCandidate' : 'rejectMemoryCandidate', { candidateId });
+          await load();
+          if (typeof props.onChanged === 'function') await props.onChanged();
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function archive(itemId) {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+          await coreCall('archiveMemoryItem', { memoryId: itemId });
+          await load();
+          if (typeof props.onChanged === 'function') await props.onChanged();
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function changePolicy(next) {
+        if (busy || !currentProject) return;
+        setPolicy(next);
+        setBusy(true);
+        setError(null);
+        try {
+          await coreCall('setProjectMemoryPolicy', { projectId, memoryPolicy: next });
+          await load();
+          if (typeof props.onChanged === 'function') await props.onChanged();
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function scanHistory() {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        setScanNotice(null);
+        try {
+          const result = await coreCall('requestExtraction', {
+            projectId: projectId === 'all' ? undefined : projectId,
+          });
+          const sessions = result?.sessions ?? 0;
+          if (sessions === 0) setScanNotice(t('memoryExtractEmpty'));
+          else setScanNotice(t('memoryExtractStarted', { total: sessions }));
+          await load();
+          if (typeof props.onChanged === 'function') await props.onChanged();
+        } catch (err) {
+          setError(new Error(err.message || t('memoryExtractFailed')));
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      function memoryRow(item, pending) {
+        const meta = [
+          h('span', { className: 'tb-chip', key: 'kind' }, memoryKindLabel(t, item.kind)),
+          h('span', { className: 'tb-chip', key: 'scope' }, item.scope === 'project' ? t('memoryScopeProject') : t('memoryScopeTask')),
+        ];
+        if (item.projectName) meta.push(h('span', { className: 'tb-chip', key: 'project', title: item.projectName }, item.projectName));
+        if (item.taskTitle) meta.push(h('span', { className: 'tb-memory-meta', key: 'task', title: item.taskTitle }, item.taskTitle));
+        if (item.confidence !== null && item.confidence !== undefined) {
+          meta.push(h('span', { className: 'tb-memory-meta', key: 'confidence' }, t('memoryConfidence', { n: Math.round(item.confidence * 100) })));
+        }
+        return h('div', { className: 'tb-memory-item', key: item.id },
+          h('div', { className: 'tb-memory-head' }, meta),
+          h('h4', { className: 'tb-memory-title' }, item.title),
+          h('p', { className: 'tb-memory-body' }, item.body),
+          item.rationale ? h('div', { className: 'tb-memory-meta' }, item.rationale) : null,
+          item.alternatives ? h('div', { className: 'tb-memory-meta' }, item.alternatives) : null,
+          pending
+            ? h('div', { className: 'tb-memory-actions' },
+              h('button', {
+                type: 'button',
+                className: 'tb-btn tb-btn-primary',
+                disabled: busy,
+                onClick: function () { void decide(item.id, 'promote'); },
+              }, t('memoryApprove')),
+              h('button', {
+                type: 'button',
+                className: 'tb-btn',
+                disabled: busy,
+                onClick: function () { void decide(item.id, 'reject'); },
+              }, t('memoryReject'))
+            )
+            : h('div', { className: 'tb-memory-actions' },
+              h('button', {
+                type: 'button',
+                className: 'tb-btn',
+                disabled: busy,
+                onClick: function () { void archive(item.id); },
+              }, t('memoryArchive'))
+            )
+        );
+      }
+
+      const jobCounts = data?.extractor?.counts || {};
+      const activeJobs = (jobCounts.pending ?? 0) + (jobCounts.running ?? 0);
+      const draining = data?.extractor?.draining === true;
+      const candidates = data?.candidates || [];
+      const items = data?.items || [];
+      const scanning = busy || activeJobs > 0 || draining;
+
+      return h(CoreDialog, {
+        title: t('memoryTitle'),
+        onClose: props.onClose,
+        Portal: props.Portal,
+        footer: h('button', { type: 'button', className: 'tb-btn', onClick: props.onClose }, t('close')),
+      },
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('project')),
+          h('select', {
+            className: 'tb-select',
+            value: projectId,
+            onChange: function (event) {
+              setProjectId(event.target.value);
+              setScanNotice(null);
+            },
+          },
+          h('option', { value: 'all' }, t('allProjects')),
+          projects.map(function (project) {
+            return h('option', { value: project.id, key: project.id }, project.name);
+          }))
+        ),
+        currentProject
+          ? h('div', { className: 'tb-field' },
+            h('span', { className: 'tb-label' }, t('memoryPolicyLabel')),
+            h('select', {
+              className: 'tb-select',
+              value: policy,
+              disabled: busy,
+              onChange: function (event) { void changePolicy(event.target.value); },
+            },
+            h('option', { value: 'hybrid' }, t('memoryPolicyHybrid')),
+            h('option', { value: 'auto' }, t('memoryPolicyAuto')),
+            h('option', { value: 'manual' }, t('memoryPolicyManual'))),
+            h('div', { className: 'tb-note' }, t('memoryPolicyHint'))
+          )
+          : null,
+        h('div', { className: 'tb-field' },
+          h('div', { className: 'tb-row-actions' },
+            h('button', {
+              type: 'button',
+              className: 'tb-btn',
+              disabled: scanning,
+              onClick: function () { void scanHistory(); },
+            }, scanning ? t('memoryScanning') : t('memoryExtract'))
+          ),
+          scanNotice ? h('div', { className: 'tb-note' }, scanNotice) : null
+        ),
+        error ? h('div', { className: 'tb-error' }, String(error.message || error)) : null,
+        loading && !data ? h('div', { className: 'tb-note' }, t('loading')) : null,
+        data
+          ? h(React.Fragment, null,
+            h('div', { className: 'tb-field' },
+              h('span', { className: 'tb-label' }, `${t('memoryPendingSection')} (${candidates.length})`)
+            ),
+            candidates.length === 0
+              ? h('div', { className: 'tb-note' }, t('memoryNoPending'))
+              : h('div', { className: 'tb-memory-list' }, candidates.map(function (item) { return memoryRow(item, true); })),
+            h('div', { className: 'tb-field' },
+              h('span', { className: 'tb-label' }, `${t('memoryActiveSection')} (${items.length})`)
+            ),
+            items.length === 0
+              ? h('div', { className: 'tb-note' }, t('memoryNoActive'))
+              : h('div', { className: 'tb-memory-list' }, items.map(function (item) { return memoryRow(item, false); }))
+          )
+          : null
+      );
+    }
+
     function TaskBoardIcon() {
       return h('svg', {
         viewBox: '0 0 16 16',
@@ -1103,14 +1611,17 @@ window.__ModuleLoader__.load({
         noticeTimer.current = window.setTimeout(function () { setNotice(null); }, 3200);
       }
 
-      function openSession(task) {
-        const sessionId = task.primarySessionId || task.sessions?.[0]?.id;
+      function openSessionById(sessionId) {
         if (!sessionId || !taskBoardRuntime?.openSession) return;
         try {
           taskBoardRuntime.openSession(sessionId);
         } catch (err) {
           showNotice(t('openFailed'));
         }
+      }
+
+      function openSession(task) {
+        openSessionById(task.primarySessionId || task.sessions?.[0]?.id);
       }
 
       async function startTask(task) {
@@ -1123,9 +1634,15 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function updateTask(task, lifecycle) {
+      async function startTaskFromDialog(task) {
+        const result = await coreCall('startTask', { taskId: task.id });
+        await load(false);
+        return result;
+      }
+
+      async function taskAction(task, action) {
         try {
-          await coreCall('updateTask', { taskId: task.id, lifecycle });
+          await coreCall('taskAction', { taskId: task.id, action });
           await load(false);
         } catch (err) {
           showNotice(err.message || t('updateFailed'));
@@ -1166,7 +1683,11 @@ window.__ModuleLoader__.load({
       const editingTask = dialog?.type === 'editTask'
         ? tasks.find(function (task) { return task.id === dialog.taskId; }) || null
         : null;
+      const sessionsTask = dialog?.type === 'sessions'
+        ? tasks.find(function (task) { return task.id === dialog.taskId; }) || null
+        : null;
       const counts = snapshot?.counts?.byLifecycle || { planned: 0, active: 0, review: 0, done: 0, cancelled: 0 };
+      const pendingMemory = snapshot?.memory?.pendingCandidates ?? 0;
 
       if (!snapshot && loading) {
         return h('div', { className: 'tb-root' },
@@ -1198,6 +1719,11 @@ window.__ModuleLoader__.load({
           h('div', { className: 'tb-head-actions' },
             h('button', { type: 'button', className: 'tb-btn', onClick: function () { setDialog({ type: 'project' }); } }, t('newProject')),
             h('button', { type: 'button', className: 'tb-btn tb-btn-primary', onClick: openNewTask }, t('newBoardTask')),
+            h('button', {
+              type: 'button',
+              className: 'tb-btn',
+              onClick: function () { setDialog({ type: 'memory' }); },
+            }, pendingMemory > 0 ? `${t('memory')} (${pendingMemory})` : t('memory')),
             h('button', { type: 'button', className: 'tb-btn', onClick: function () { void load(true); } }, t('refresh'))
           )
         ),
@@ -1227,6 +1753,7 @@ window.__ModuleLoader__.load({
             ),
             h('div', { className: 'tb-cards' }, column.tasks.map(function (task) {
               const primary = task.primarySessionId;
+              const primaryTitle = task.primarySessionTitle || t('unnamedSession');
               const needsStart = !primary && (task.lifecycle === 'planned' || task.lifecycle === 'active' || task.lifecycle === 'review');
               return h('article', { className: 'tb-card', key: task.id },
                 h('div', { className: 'tb-card-top' },
@@ -1235,21 +1762,42 @@ window.__ModuleLoader__.load({
                 ),
                 task.goal ? h('p', { className: 'tb-goal' }, task.goal) : null,
                 h('div', { className: 'tb-meta' },
-                  h('span', { className: 'tb-chip', title: task.projectName || '' }, task.projectName || 'Inbox'),
-                  task.sessionCount > 0 ? h('span', { className: 'tb-session-count' }, sessionCountLabel(t, task.sessionCount)) : null
+                  h('span', { className: 'tb-chip', title: task.projectName || '' }, task.projectName || 'Inbox')
+                ),
+                h('div', { className: 'tb-session-row' },
+                  primary
+                    ? h('button', {
+                      type: 'button',
+                      className: 'tb-session-open',
+                      title: t('openSession'),
+                      onClick: function () { openSession(task); },
+                    }, h('span', { className: 'tb-session-open-text' }, primaryTitle))
+                    : h('span', { className: 'tb-session-empty' }, t('noLinkedSession')),
+                  h('button', {
+                    type: 'button',
+                    className: 'tb-session-manage',
+                    title: t('taskSessions'),
+                    onClick: function () { setDialog({ type: 'sessions', taskId: task.id }); },
+                  }, task.sessionCount > 0 ? sessionCountLabel(t, task.sessionCount) : t('linkSessionAction'))
                 ),
                 h('div', { className: 'tb-card-foot' },
                   needsStart
                     ? h('button', { type: 'button', className: 'tb-btn tb-btn-primary', onClick: function () { void startTask(task); } }, t('start'))
                     : null,
-                  task.lifecycle === 'active' || task.lifecycle === 'review'
-                    ? h('button', { type: 'button', className: 'tb-btn', onClick: function () { void updateTask(task, 'done'); } }, t('complete'))
+                  task.lifecycle === 'active' && primary
+                    ? h('button', { type: 'button', className: 'tb-btn', onClick: function () { void taskAction(task, 'submit_review'); } }, t('submitReview'))
+                    : null,
+                  task.lifecycle === 'active'
+                    ? h('button', { type: 'button', className: 'tb-btn', onClick: function () { void taskAction(task, 'complete'); } }, t('complete'))
+                    : null,
+                  task.lifecycle === 'review'
+                    ? h('button', { type: 'button', className: 'tb-btn tb-btn-primary', onClick: function () { void taskAction(task, 'accept'); } }, t('accept'))
+                    : null,
+                  task.lifecycle === 'review'
+                    ? h('button', { type: 'button', className: 'tb-btn', onClick: function () { void taskAction(task, 'reject'); } }, t('sendBack'))
                     : null,
                   task.lifecycle === 'done'
-                    ? h('button', { type: 'button', className: 'tb-btn', onClick: function () { void updateTask(task, 'active'); } }, t('reopen'))
-                    : null,
-                  primary
-                    ? h('button', { type: 'button', className: 'tb-btn', onClick: function () { openSession(task); } }, t('openSession'))
+                    ? h('button', { type: 'button', className: 'tb-btn', onClick: function () { void taskAction(task, 'reopen'); } }, t('reopen'))
                     : null,
                   h('button', {
                     type: 'button',
@@ -1263,6 +1811,15 @@ window.__ModuleLoader__.load({
               : null)
           );
         })),
+        dialog?.type === 'memory'
+          ? h(MemoryDialog, {
+            Portal,
+            projects,
+            initialProjectId: projectFilter === 'all' ? 'all' : projectFilter,
+            onClose: function () { setDialog(null); },
+            onChanged: async function () { await load(false); },
+          })
+          : null,
         dialog?.type === 'project'
           ? h(NewProjectDialog, {
             Portal,
@@ -1305,6 +1862,17 @@ window.__ModuleLoader__.load({
                 showNotice(t('taskMoved', { project: result.task.projectName || result.task.projectId }));
               }
             },
+          })
+          : null,
+        dialog?.type === 'sessions' && sessionsTask
+          ? h(SessionsDialog, {
+            Portal,
+            task: sessionsTask,
+            sessions: snapshot?.sessions || [],
+            onClose: function () { setDialog(null); },
+            onChanged: async function () { await load(false); },
+            onStartSession: function () { return startTaskFromDialog(sessionsTask); },
+            onOpenSession: openSessionById,
           })
           : null,
         notice ? h('div', { className: 'tb-toast', role: 'status' }, notice) : null
@@ -1547,6 +2115,7 @@ window.__ModuleLoader__.load({
       '.tb-textarea{min-height:84px;resize:vertical;line-height:1.5}',
       '.tb-error{font-size:12px;color:var(--dsw-alias-state-error-primary);line-height:1.5;white-space:pre-wrap}',
       '.tb-note{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.5}',
+      '.tb-row-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}',
       '.tb-linklist{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto;padding-right:2px}',
       '.tb-linkitem{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;',
       'background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:8px 10px;cursor:pointer;font:inherit;font-size:13px}',
@@ -1605,6 +2174,16 @@ window.__ModuleLoader__.load({
       '.tb-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);',
       'border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-size:10.5px;white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}',
       '.tb-session-count{font-size:10.5px;color:var(--dsw-alias-label-tertiary);white-space:nowrap}',
+      '.tb-session-row{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}',
+      '.tb-session-open{display:inline-flex;align-items:center;flex:1;min-width:0;text-align:left;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;line-height:1.35;padding:0;cursor:pointer}',
+      '.tb-session-open:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}',
+      '.tb-session-open-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
+      '.tb-session-empty{font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+      '.tb-session-manage{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);border-radius:999px;padding:2px 7px;font:inherit;font-size:10.5px;line-height:1.3;cursor:pointer;white-space:nowrap}',
+      '.tb-session-manage:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+      '.tb-linkitem-static{cursor:default}',
+      '.tb-linkitem-static:hover{background:var(--dsw-alias-bg-layer-1);border-color:var(--dsw-alias-border-l2)}',
+      '.tb-linkitem .tb-btn{padding:4px 8px;font-size:11px}',
       '.tb-card-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:26px}',
       '.tb-card-foot .tb-btn{padding:5px 9px;font-size:11.5px}',
       '.tb-column-empty{font-size:12px;color:var(--dsw-alias-label-tertiary);padding:10px 4px;line-height:1.5}',
@@ -1612,6 +2191,14 @@ window.__ModuleLoader__.load({
       '.tb-toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-3));',
       'color:var(--dsw-alias-label-primary);padding:9px 14px;border-radius:10px;font-size:12.5px;z-index:90;border:1px solid var(--dsw-alias-border-l2);',
       'box-shadow:0 10px 30px rgba(0,0,0,.18);max-width:min(90vw,520px);text-align:center}',
+      '.tb-memory-list{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto;padding-right:2px}',
+      '.tb-memory-item{display:flex;flex-direction:column;gap:5px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:8px 10px;min-width:0}',
+      '.tb-memory-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}',
+      '.tb-memory-title{font-size:12.5px;font-weight:650;line-height:1.35;margin:0;min-width:0;word-break:break-word}',
+      '.tb-memory-body{font-size:12px;line-height:1.45;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-word;margin:0}',
+      '.tb-memory-meta{font-size:10.5px;color:var(--dsw-alias-label-tertiary);line-height:1.4;min-width:0}',
+      '.tb-memory-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}',
+      '.tb-memory-item .tb-btn{padding:4px 8px;font-size:11px}',
       '@media (max-width:1100px){.tb-columns{grid-template-columns:repeat(4,minmax(220px,1fr))}}',
       '@media (max-width:820px){.tb-root{padding:calc(20px + var(--dsh-frame-top-clearance,0px)) 16px 80px}.tb-head{gap:10px}',
       '.tb-head-actions{justify-content:flex-end}.tb-toolbar .tb-select{min-width:150px}}',

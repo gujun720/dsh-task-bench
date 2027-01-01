@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+- Add **task/project memory**: durable `memory_items`, reviewable `memory_candidates`, audit events, per-session extraction state, brief injection records, and a durable `memory_jobs` queue (SQLite schema v3).
+- Extract memory automatically after session turns and on link/task changes using the profile's default model with low reasoning effort. Task memory promotes immediately; project memory follows the project memory policy (`hybrid` by default, plus `auto` and `manual`).
+- Add a **Memory** dialog to Task Board: review project candidates (Approve/Dismiss), archive active items, change project policy, and start background history extraction (`Scan history`).
+- Inject a compact Task Core snapshot (project/task context and active memory) into linked root sessions when agents start or linked state changes; skip subagents and avoid duplicate injection for an unchanged revision.
+- Add agent tools `task_update` (context/create/link/unlink/update/submit_review/complete/reopen/cancel) and `task_memory` (list/search/add). User-only acceptance stays outside the tools.
+- Add Task Board **session management**: show the primary session on task cards, open a Task sessions dialog to link existing sessions, create/link a new session, or unlink, and unlink from the session header chip.
+- Add explicit **review flow**: `Submit for review` moves work to In review, `Accept` closes it, and `Send back` returns it to progress. Linking activates a planned task; unlinking the last active session returns it to planned.
+- Expose memory summaries and session options in `snapshot`, and include extractor/job state in the memory API.
+- Document Phase 2 in README, architecture, detail pages, and `docs/TASK_CORE.md`.
+
 ## 0.5.1
 
 - Add **Edit task** on Task Board cards to change the title, goal, acceptance, and project.

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Task Bench",
-    "description": "Task Bench shows running, pending, and unread sessions; Task Board manages projects, tasks, and linked sessions.",
+    "description": "Task Bench shows running, pending, and unread sessions; Task Board manages projects, tasks, linked sessions, and task/project memory.",
     "detail": "docs/DETAIL.en.md"
   }
 }

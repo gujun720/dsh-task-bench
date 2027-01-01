@@ -37,15 +37,20 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 
 #### 任务板
 
-- **四列**：`待开始 / 进行中 / 待验收 / 已完结`。待开始表示任务已创建但还没有启动 Session。
+- **四列**：`待开始 / 进行中 / 待验收 / 已完结`。待开始表示任务已创建但还没有主会话；进行中表示已有主会话在工作；待验收表示交付等待你确认；已完结表示已验收或已直接完成。
 - **新建项目 / 新建任务**：在 Task Board 顶栏创建；新任务可以保存为待开始，也可以直接创建并启动 Session。
 - **编辑任务**：任务卡上的 `编辑` 可以修改标题、目标、验收标准和所属项目；移动项目后，任务关联的 Session 也归入新项目。
+- **会话管理**：任务卡显示主会话标题，会话行上的计数按钮打开“任务会话”弹窗。弹窗里可以关联已有会话、新建会话并关联、移除会话；一个任务可以有多个会话，一个会话只能属于一个主任务。移除任务最后一个会话时，进行中的任务会回到待开始。
 - **会话归属**：新 Session 按 workspace 自动归入 Project，但默认不自动创建 Task。会话标题旁（空白会话则在新会话区域）有 `项目 · 任务` 标签，可一键创建任务或关联已有任务。
+- **验收流转**：进行中任务可 `提交验收` 进入待验收（Agent 用 `task_update` 的 `submit_review` 也一样）；待验收卡上 `验收通过` 进入已完结，`退回` 回到进行中。`完成` 表示跳过验收直接关闭；Agent 也可以直接完成，但保留 `unreviewed` 标记。验收和退回只能由用户在界面完成。
 - **启动**：从任务卡点开始会创建并打开 Session；标签会显示所属项目与任务。
+- **记忆**：顶栏 `记忆` 打开项目/任务记忆弹窗。`待确认` 中的项目候选可以采纳或忽略，`已沉淀` 中的条目可以归档；选中某个项目后可以切换记忆策略（混合 / 自动 / 手动）。每轮会话结束后会抽取一次任务/项目记忆：任务记忆自动生效，项目记忆默认等待确认。`扫描历史会话` 会把已关联会话排入后台队列，提炼历史决策和约束。
+- **Brief 注入**：已有会话关联任务后，以及会话启动、任务字段或记忆更新时，会向根会话注入一份紧凑的 Task Core 快照（项目目标/背景、任务目标/验收、项目与任务记忆）。同一快照版本不会重复注入，子 Agent 不注入。
+- **Agent 工具**：`task_update` 可以读取上下文、创建任务、关联/解除会话、修改任务、提交验收、完成、重开或取消；`task_memory` 可以列出、搜索或添加任务/项目记忆。用户专属的验收动作不在 Agent 工具里。
 - **历史导入**：首次启动时扫描现有 Session，按根会话生成导入任务，并把子 Agent 会话挂到父任务；整个元数据导入不调用 LLM。
 - **Task Bench 用词**：Task Bench 的 `+ New task` 已改为 `+ New session`；创建 Task 的入口在 Task Board。
 
-当前是 Phase 1：任务记忆的自动抽取、项目级知识沉淀、Session brief 注入，以及已取消/已归档视图尚未实现，将在后续阶段接入。数据层说明见 [docs/TASK_CORE.md](docs/TASK_CORE.md)。
+当前是 Phase 2：任务记忆抽取、项目记忆审核、brief 注入和 Agent 工具已经接入。记忆搜索仍是轻量文本匹配；更细的项目 curator、记忆编辑/置顶、已取消和已归档视图尚未实现。数据层和抽取规则见 [docs/TASK_CORE.md](docs/TASK_CORE.md)。
 
 #### 安装
 
@@ -120,12 +125,19 @@ flowchart LR
   API --> CORE[Task Core Host]
   CORE --> DB[(SQLite $DSH_HOME/task-core)]
   CORE --> SC[ctx.sessionPersistence / sessionQuery / workspaceRegistry]
+  CORE --> MEMS[MemoryService]
+  MEMS --> JOBS[(memory_jobs queue)]
+  MEMS --> LLM[ctx.llm / default model]
+  MEMS --> SC
+  MEMS --> AGENT[agent.inject brief]
+  AG[Agent tools task_update / task_memory] --> CORE
 ```
 
 - 无构建步骤：`client.js` 是一个浏览器端 Cordis 模块，`window.__ModuleLoader__.load` 注册 lazy factory。
-- `index.js` 在 Host 侧启动 Task Core，注册 `/task-core` 和 `/app/task-core` 路由；数据存 SQLite，不复制完整会话日志。
+- `index.js` 在 Host 侧启动 Task Core，注册 `/task-core` 和 `/app/task-core` 路由；`memory-service.js` 负责抽取队列和 Brief 注入，`agent-tools.js` 注册 Agent 工具；数据存 SQLite，不复制完整会话日志。
 - Task Bench 面板注册在 `main` 的 `workbench` key 和 `sidebar.panellist`；默认选中用 `ctx.layout.selectPanel`。
 - Task Board 面板注册在 `main` 的 `task-board` key；Task Core 的 API 也提供项目/任务创建、Session 关联和启动操作。
+- 会话结束后由 `session/event` 的 `turn/end` 触发记忆抽取；`memory_jobs` 保存持久化队列，`session_briefs` 防止同一版本重复注入。
 - 会话标题旁和空白会话的新会话区域注册了 `项目 · 任务` 标签，用来创建或关联任务。
 - 主题跟随 `--dsw-alias-*` token，明暗模式自动适配。
 
@@ -137,8 +149,12 @@ flowchart LR
 - 不在任务中心里直接批准/回答问题；点“处理/Answer”跳到会话，这是当前版本的刻意取舍。
 - 不聚合子 Agent：它们折叠在父会话下。
 - 未读状态不写入 Host，不适合多用户/多设备共享。
-- Task Core 使用 `$DSH_HOME/task-core/task-core.sqlite`；Task/Project/关联会持久化，但记忆自动抽取与注入尚未实现。
+- Task Core 使用 `$DSH_HOME/task-core/task-core.sqlite`；Project、Task、Session 关联、记忆和注入记录都持久化。
 - 一个 Session 最多一个主 Task；一个 Task 可以有多个 Session。
+- 记忆抽取需要可用的模型；任务结束后会自动调用模型并产生 token 消耗。`扫描历史会话` 会产生更多模型调用。
+- 记忆证据只保存 Session ID 和事件序号范围，不复制完整会话日志、工具输出或附件。
+- 子 Agent 的会话不触发独立抽取，也不接收 Brief 注入；它们继承父会话的任务。
+- 任务取消/归档视图尚未实现； cancelled 任务目前会从四列视图消失。
 
 #### 开发
 
@@ -155,6 +171,8 @@ dsh plugin --profile web add -w /absolute/path/to/dsh-task-bench
 node --check client.js
 node --check index.js
 node --check task-core.js
+node --check memory-service.js
+node --check agent-tools.js
 node -e "JSON.parse(require('fs').readFileSync('package.json'))"
 ```
 
@@ -195,15 +213,20 @@ A session is not a task, though. The bundle also ships a Host-side **Task Core**
 
 #### Task Board
 
-- **Four columns** — `Planned / In progress / In review / Done`. Planned means the task exists but has no session yet.
+- **Four columns** — `Planned / In progress / In review / Done`. Planned means no primary session yet; In progress means a session is working on it; In review means the work is delivered and waiting for your confirmation; Done means accepted or closed directly.
 - **Projects and tasks** — created from the Task Board toolbar. A task can be saved as planned or created and started in one step.
 - **Edit** — the `Edit` action on a task card changes its title, goal, acceptance, and project. Moving a task moves its linked sessions to the new project too.
+- **Sessions** — task cards show the primary session title, and the session count opens the Task sessions dialog. There you can link an existing session, create and link a new one, or unlink a session. A task can have multiple sessions; a session belongs to at most one primary task. Removing the last session from an in-progress task returns it to Planned.
 - **Session links** — new sessions are assigned to the project inferred from their workspace, but do not create a task by default. The session header (or the new-session area for a blank session) shows a `Project · Task` chip with one-click create/link actions.
+- **Review flow** — `Submit for review` moves an in-progress task to In review (the agent tool `task_update` action `submit_review` does the same); `Accept` closes it and `Send back` returns it to In progress. `Complete` closes directly without review; agents may complete directly too but keep `unreviewed`. Accept and Send back are user-only.
 - **Start** — starting a task creates and opens its session; the chip shows the linked project and task.
+- **Memory** — the `Memory` toolbar button opens the project/task memory dialog. Pending project candidates can be approved or dismissed, active items can be archived, and a selected project has a memory policy (hybrid / auto / manual). Each turn end triggers memory extraction: task memory becomes active immediately and project memory waits for review by default. `Scan history` queues linked sessions to extract historical decisions and constraints.
+- **Brief injection** — linked root sessions receive a compact Task Core snapshot (project objective/background, task goal/acceptance, project and task memory) when they start and when task fields or memory change. The same revision is not injected twice, and subagents are skipped.
+- **Agent tools** — `task_update` reads context, creates tasks, links/unlinks sessions, updates tasks, submits review, completes, reopens, or cancels. `task_memory` lists, searches, or adds task/project memory. User-only acceptance stays outside the tools.
 - **History** — the first start imports existing sessions as tasks (one per root session), attaching subagent sessions to the parent task. The metadata import does not call an LLM.
 - **Task Bench wording** — Task Bench's `+ New task` is now `+ New session`; Task creation lives in Task Board.
 
-This is Phase 1: automatic memory extraction, project knowledge, session brief injection, and cancelled/archived views are not implemented yet. See [docs/TASK_CORE.md](docs/TASK_CORE.md) for the data layer.
+Phase 2 adds memory extraction, project memory review, brief injection, and agent tools. Memory search is still lightweight text matching; a richer project curator, memory editing/pinning, and cancelled/archived views are not implemented. See [docs/TASK_CORE.md](docs/TASK_CORE.md) for the data layer.
 
 #### Install
 
@@ -278,12 +301,19 @@ flowchart LR
   API --> CORE[Task Core Host]
   CORE --> DB[(SQLite $DSH_HOME/task-core)]
   CORE --> SC[ctx.sessionPersistence / sessionQuery / workspaceRegistry]
+  CORE --> MEMS[MemoryService]
+  MEMS --> JOBS[(memory_jobs queue)]
+  MEMS --> LLM[ctx.llm / default model]
+  MEMS --> SC
+  MEMS --> AGENT[agent.inject brief]
+  AG[Agent tools task_update / task_memory] --> CORE
 ```
 
 - No build step: `client.js` is a browser-side Cordis module registered through `window.__ModuleLoader__.load` as a lazy factory.
-- `index.js` starts Task Core on the Host and registers the authenticated `/task-core` and `/app/task-core` routes; it stores SQLite metadata, not full transcripts.
+- `index.js` starts Task Core on the Host and registers the authenticated `/task-core` and `/app/task-core` routes. `memory-service.js` owns the extraction queue and brief injection, and `agent-tools.js` registers the agent tools; the SQLite store keeps metadata, not full transcripts.
 - Task Bench occupies the `main` slot under `workbench` and the `sidebar.panellist` entry; the default selection uses `ctx.layout.selectPanel`.
 - Task Board occupies the `main` slot under `task-board`; Task Core's API also creates projects/tasks, links sessions, and starts sessions.
+- `session/event` (`turn/end`) triggers extraction; `memory_jobs` stores the durable queue and `session_briefs` prevents duplicate injections of one revision.
 - The session header and blank-session hero register a `Project · Task` chip for creating or linking a task.
 - The theme follows `--dsw-alias-*` tokens and adapts to light/dark mode.
 
@@ -295,8 +325,12 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/TASK_CORE.md](docs/TA
 - Approvals and questions are answered in the session, not inside Task Bench; this is a deliberate tradeoff in the current version.
 - Subagents are folded under their parent session, not listed separately.
 - Unread state is not written to the Host and is not suitable for multi-user or multi-device sharing.
-- Task Core stores data in `$DSH_HOME/task-core/task-core.sqlite`; tasks/projects/links persist, but automatic memory extraction and brief injection are not implemented yet.
+- Task Core stores data in `$DSH_HOME/task-core/task-core.sqlite`; projects, tasks, session links, memory, and injection records persist.
 - A session has at most one primary task; a task can have many sessions.
+- Memory extraction needs an available model and consumes tokens. `Scan history` can make many model calls.
+- Memory evidence stores only session IDs and event sequence ranges; full transcripts, tool output, and attachments are not copied.
+- Subagent sessions do not trigger independent extraction and do not receive brief injection; they inherit their parent task.
+- Cancelled/archived views are not implemented yet; a cancelled task currently disappears from the four-column board.
 
 #### Development
 
@@ -314,6 +348,8 @@ No runtime dependencies and no bundler. Before publishing:
 node --check client.js
 node --check index.js
 node --check task-core.js
+node --check memory-service.js
+node --check agent-tools.js
 node -e "JSON.parse(require('fs').readFileSync('package.json'))"
 ```
 

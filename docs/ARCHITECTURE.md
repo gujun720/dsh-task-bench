@@ -5,9 +5,11 @@
 ```text
 package.json          dsh.bundle.patch + dsh.client (platform: web, immediately)
 cordis.patch.yml      inserts the `workbench` row
-index.js              Host half: Task Core routes + SQLite ledger
-task-core.js          Task Core store, metadata import, and session links
-client.js             Browser module: Task Bench + Task Board
+index.js              Host half: Task Core routes, event hooks, memory wiring
+task-core.js          Task Core store, metadata import, session links, and memory tables
+memory-service.js     Extraction job queue, model calls, brief injection
+agent-tools.js        Agent-facing task_update and task_memory tools
+client.js             Browser module: Task Bench + Task Board + Memory dialog
 locale/*.json         Plugin Manager title/description/detail metadata
 icon.svg              Plugin icon
 ```
@@ -64,13 +66,15 @@ Task Board occupies:
 4. The page slices the completion list to 6 rows and increases the limit on scroll (`loadMore`).
 5. `session/wait` is used lazily to read the last assistant message for visible completion cards.
 
-No session events are appended by the plugin.
+The Task Bench client appends no session events. The Host memory service only injects
+Task Core snapshot context through `agent.inject()`; it never rewrites transcripts.
 
 ## Task Core
 
 The Host half is a SQLite ledger under `$DSH_HOME/task-core/task-core.sqlite`:
 
 - `projects`, `project_workspaces`, `tasks`, `task_sessions`, `sessions`, `task_events`, and `meta`.
+- `memory_items`, `memory_candidates`, `memory_events`, `memory_sessions`, `memory_jobs`, and `session_briefs`.
 - Projects are logical; `project_workspaces` maps them to DSH workspaces. `sessions.project_id` is the session's current project.
 - `task_sessions` gives each session at most one primary task; a task can have many sessions.
 - The database holds task metadata, not session transcripts.
@@ -90,16 +94,45 @@ metadata-only import on first activation:
    tasks carry `review_state = unreviewed`.
 
 The import records `initial_import_done`, so later sessions are indexed but do not
-automatically create tasks. The current phase does not call an LLM.
+automatically create tasks. The metadata import itself does not call an LLM; memory
+extraction after import is handled separately by the Memory service.
 
 The Host registers authenticated `POST` routes at `/task-core/<method>` and
 `/app/task-core/<method>`. The browser calls `snapshot`, `sessionInfo`, `createProject`,
-`createTask`, `updateTask`, `startTask`, `createTaskFromSession`, and `linkSession`.
+`createTask`, `updateTask`, `taskAction`, `startTask`, `createTaskFromSession`,
+`linkSession`, `unlinkSession`, the memory review methods, and `requestExtraction`.
 `startTask` uses `sessionController.create()` and links the resulting session before the
 client opens it.
 
-The initial import and group counts are phase-1 metadata; automatic memory extraction and
-session brief injection belong to the next phase. See [TASK_CORE.md](TASK_CORE.md).
+Task Board actions use `taskAction`: `submit_review`, `accept`, `reject`, `complete`,
+`reopen`, and `cancel`. `accept` and `reject` are user-only; the HTTP route forces the
+user actor. Linking an existing session to a planned task activates it; removing the last
+session from an active task returns it to planned. Moving a task updates linked sessions
+and task-scoped memory.
+
+## Memory service
+
+`memory-service.js` reads new session events through `sessionQuery.readSession()` and
+records bounded memory evidence (session ID plus sequence range) without copying the
+transcript. The extraction queue is durable in `memory_jobs`:
+
+- `turn/end` and session-link/task-field changes schedule extraction after a 1.5 s
+  debounce; `requestExtraction` or Task Board **Scan history** enqueues jobs directly.
+- The service drains jobs sequentially, builds a bounded digest from new human/assistant
+  messages and a tool-call summary, and calls the profile's default model with low
+  reasoning effort.
+- Task candidates promote immediately. Project candidates follow the project memory
+  policy (`hybrid`/`auto`/`manual`). Exact-title duplicates are skipped and explicit
+  `supersedesId` links mark old items superseded.
+- `buildTaskBrief` and `buildProjectBrief` produce bounded snapshots. The service injects
+  one into a root agent when it is created, when its session is linked/changed, after an
+  extraction job, or when active memory changes. `session_briefs` stores the last
+  injected revision so the same snapshot is not injected twice.
+
+The initial metadata import does not call an LLM; historical memory extraction starts
+only from **Scan history** or `requestExtraction`. Agent tools are registered from
+`agent-tools.js` and call the same `TaskCore` methods as the UI. See
+[TASK_CORE.md](TASK_CORE.md) for the full API, policies, and limits.
 
 ## Unread state
 

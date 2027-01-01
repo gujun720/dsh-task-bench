@@ -10,9 +10,16 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
-const DB_VERSION = 1;
+const DB_VERSION = 3;
+
+const MEMORY_KINDS = new Set([
+  'decision', 'constraint', 'convention', 'fact',
+  'failed_approach', 'open_question', 'artifact', 'summary',
+]);
+
+const MEMORY_SCOPES = new Set(['task', 'project']);
 
 const DEFAULT_PROJECT_SETTINGS = Object.freeze({
   autoTaskFromSession: false,
@@ -106,11 +113,113 @@ CREATE TABLE IF NOT EXISTS task_events (
   created_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS memory_items (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  task_id TEXT,
+  kind TEXT NOT NULL,
+  topic TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  rationale TEXT NOT NULL DEFAULT '',
+  alternatives TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active',
+  authority TEXT NOT NULL DEFAULT 'agent',
+  confidence REAL,
+  evidence_json TEXT NOT NULL DEFAULT '[]',
+  supersedes_id TEXT,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  importance INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL DEFAULT 'agent',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  last_used_at INTEGER,
+  FOREIGN KEY (project_id) REFERENCES projects(id),
+  FOREIGN KEY (task_id) REFERENCES tasks(id)
+);
+
+CREATE TABLE IF NOT EXISTS memory_candidates (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  task_id TEXT,
+  kind TEXT NOT NULL,
+  topic TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  rationale TEXT NOT NULL DEFAULT '',
+  alternatives TEXT NOT NULL DEFAULT '',
+  authority TEXT NOT NULL DEFAULT 'agent',
+  confidence REAL,
+  evidence_json TEXT NOT NULL DEFAULT '[]',
+  supersedes_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_by TEXT NOT NULL DEFAULT 'agent',
+  source_session_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  decided_by TEXT,
+  decided_at INTEGER,
+  promoted_item_id TEXT,
+  FOREIGN KEY (project_id) REFERENCES projects(id),
+  FOREIGN KEY (task_id) REFERENCES tasks(id)
+);
+
+CREATE TABLE IF NOT EXISTS memory_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  memory_id TEXT,
+  candidate_id TEXT,
+  project_id TEXT,
+  task_id TEXT,
+  type TEXT NOT NULL,
+  actor TEXT,
+  payload_json TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS memory_sessions (
+  session_id TEXT PRIMARY KEY,
+  last_seq INTEGER NOT NULL DEFAULT -1,
+  last_extracted_at INTEGER,
+  last_error TEXT,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS session_briefs (
+  session_id TEXT PRIMARY KEY,
+  task_id TEXT,
+  project_id TEXT,
+  revision TEXT NOT NULL,
+  injected_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS memory_jobs (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT 'extract',
+  session_id TEXT,
+  project_id TEXT,
+  task_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  error TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  started_at INTEGER,
+  finished_at INTEGER
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_source_session
   ON tasks(source_session_id) WHERE source_session_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id);
 CREATE INDEX IF NOT EXISTS idx_task_sessions_task ON task_sessions(task_id);
+CREATE INDEX IF NOT EXISTS idx_memory_items_project ON memory_items(project_id, scope, status);
+CREATE INDEX IF NOT EXISTS idx_memory_items_task ON memory_items(task_id, status);
+CREATE INDEX IF NOT EXISTS idx_memory_candidates_status ON memory_candidates(project_id, status);
+CREATE INDEX IF NOT EXISTS idx_memory_events_project ON memory_events(project_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_memory_jobs_status ON memory_jobs(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_memory_jobs_session ON memory_jobs(session_id, status);
 `;
 
 export class TaskCoreError extends Error {
@@ -206,6 +315,44 @@ function projectSettings(value) {
   return JSON.stringify({ ...DEFAULT_PROJECT_SETTINGS, ...(value && typeof value === 'object' ? value : {}) });
 }
 
+function parseProjectSettings(value) {
+  if (typeof value !== 'string' || value.trim() === '') return {};
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function parseJsonArray(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string' || value.trim() === '') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function normalizeMemoryTitle(value) {
+  return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function memoryImportance(kind) {
+  switch (kind) {
+    case 'decision': return 3;
+    case 'constraint': return 3;
+    case 'convention': return 2;
+    case 'fact': return 2;
+    case 'failed_approach': return 2;
+    case 'open_question': return 1;
+    case 'artifact': return 1;
+    default: return 1;
+  }
+}
+
 export class TaskCore {
   constructor(options = {}) {
     this.sessionPersistence = options.sessionPersistence ?? null;
@@ -214,6 +361,8 @@ export class TaskCore {
     this.sessionController = options.sessionController ?? null;
     this.workingDirectory = options.workingDirectory ?? null;
     this.sessions = options.sessions ?? null;
+    this.onSessionChanged = typeof options.onSessionChanged === 'function' ? options.onSessionChanged : null;
+    this.onMemoryChanged = typeof options.onMemoryChanged === 'function' ? options.onMemoryChanged : null;
     this.statePath = options.statePath ?? resolveTaskCorePath();
     this.log = typeof options.log === 'function' ? options.log : () => {};
     this.db = null;
@@ -263,6 +412,26 @@ export class TaskCore {
         // The original failure is the useful one.
       }
       throw error;
+    }
+  }
+
+  notifySessionChanged(sessionId) {
+    if (!this.onSessionChanged || typeof sessionId !== 'string' || sessionId === '') return;
+    try {
+      const result = this.onSessionChanged(sessionId);
+      if (result && typeof result.catch === 'function') result.catch(() => {});
+    } catch {
+      // Session notifications must never break the ledger.
+    }
+  }
+
+  notifyMemoryChanged(payload) {
+    if (!this.onMemoryChanged) return;
+    try {
+      const result = this.onMemoryChanged(payload);
+      if (result && typeof result.catch === 'function') result.catch(() => {});
+    } catch {
+      // Memory notifications must never break the ledger.
     }
   }
 
@@ -636,7 +805,7 @@ export class TaskCore {
     const row = this.getTaskRow(taskId);
     if (!row) return null;
     const sessionRows = this.db.prepare(`
-      SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title
+      SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title, s.origin AS session_origin
       FROM task_sessions ts
       LEFT JOIN sessions s ON s.id = ts.session_id
       WHERE ts.task_id = ?
@@ -754,6 +923,7 @@ export class TaskCore {
       id: session.session_id,
       title: session.session_title ?? null,
       role: session.role,
+      origin: session.session_origin ?? null,
     }));
     const primary = [...sessions].reverse().find(session => session.role === 'primary') ?? null;
     return {
@@ -779,6 +949,7 @@ export class TaskCore {
       sessions,
       sessionCount: sessions.length,
       primarySessionId: primary?.id ?? null,
+      primarySessionTitle: primary?.title ?? null,
     };
   }
 
@@ -791,6 +962,7 @@ export class TaskCore {
       background: row.background ?? '',
       status: row.status,
       defaultWorkspaceId: row.default_workspace_id ?? null,
+      memoryPolicy: { ...DEFAULT_PROJECT_SETTINGS, ...parseProjectSettings(row.settings_json) }.memoryPolicy,
       source: row.source,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -809,7 +981,7 @@ export class TaskCore {
       ORDER BY t.updated_at DESC, t.created_at DESC
     `).all();
     const sessionRows = this.db.prepare(`
-      SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title
+      SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title, s.origin AS session_origin
       FROM task_sessions ts
       LEFT JOIN sessions s ON s.id = ts.session_id
       ORDER BY ts.linked_at ASC, ts.session_id ASC
@@ -824,6 +996,34 @@ export class TaskCore {
       SELECT * FROM projects
       ORDER BY CASE WHEN id = 'inbox' THEN 1 ELSE 0 END, name COLLATE NOCASE
     `).all();
+    const sessionOptionRows = this.db.prepare(`
+      SELECT s.id, s.title, s.project_id, p.name AS project_name, s.workspace_id, s.cwd, s.origin,
+             s.last_event_at, s.indexed_at, ts.task_id, ts.role, t.title AS task_title
+      FROM sessions s
+      LEFT JOIN projects p ON p.id = s.project_id
+      LEFT JOIN task_sessions ts ON ts.session_id = s.id
+      LEFT JOIN tasks t ON t.id = ts.task_id
+      WHERE s.origin IS NULL OR s.origin != 'subagent'
+      ORDER BY COALESCE(s.last_event_at, s.indexed_at, 0) DESC, s.id DESC
+    `).all();
+    const sessions = sessionOptionRows.map(row => ({
+      id: row.id,
+      title: row.title ?? null,
+      projectId: row.project_id,
+      projectName: row.project_name ?? null,
+      workspaceId: row.workspace_id ?? null,
+      cwd: row.cwd ?? null,
+      origin: row.origin ?? null,
+      lastEventAt: row.last_event_at ?? null,
+      taskId: row.task_id ?? null,
+      taskTitle: row.task_title ?? null,
+      role: row.role ?? null,
+    }));
+    const memoryCounts = this.db.prepare(`
+      SELECT
+        (SELECT COUNT(*) FROM memory_candidates WHERE status = 'pending') AS pending_candidates,
+        (SELECT COUNT(*) FROM memory_items WHERE status = 'active') AS active_items
+    `).get();
 
     const countsByProject = new Map();
     const lifecycleCounts = { planned: 0, active: 0, review: 0, done: 0, cancelled: 0 };
@@ -845,6 +1045,11 @@ export class TaskCore {
       schemaVersion: DB_VERSION,
       tasks,
       projects,
+      sessions,
+      memory: {
+        pendingCandidates: memoryCounts?.pending_candidates ?? 0,
+        activeItems: memoryCounts?.active_items ?? 0,
+      },
       counts: {
         total: tasks.length,
         byLifecycle: lifecycleCounts,
@@ -870,7 +1075,7 @@ export class TaskCore {
     const project = projectId ? this.getProjectRow(projectId) : null;
     const taskSessions = task
       ? this.db.prepare(`
-          SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title
+          SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title, s.origin AS session_origin
           FROM task_sessions ts
           LEFT JOIN sessions s ON s.id = ts.session_id
           WHERE ts.task_id = ?
@@ -1006,6 +1211,115 @@ export class TaskCore {
     };
   }
 
+  async taskAction(payload = {}) {
+    const taskId = typeof payload.taskId === 'string' ? payload.taskId : '';
+    if (!taskId) throw new TaskCoreError('invalid_request', 'taskId is required');
+    const action = clampText(payload.action, 40);
+    const actor = payload.actor === 'agent' ? 'agent' : 'user';
+    const task = this.getTaskRow(taskId);
+    if (!task) throw new TaskCoreError('task_not_found', 'Task was not found');
+
+    let lifecycle = task.lifecycle;
+    let reviewState = task.review_state;
+    let completedBy = task.completed_by;
+    let completedAt = task.completed_at;
+    let eventType;
+
+    switch (action) {
+      case 'submit_review': {
+        if (task.lifecycle === 'review') return { task: this.taskViewForId(taskId), unchanged: true };
+        if (task.lifecycle === 'done' || task.lifecycle === 'cancelled') {
+          throw new TaskCoreError('invalid_transition', `Cannot submit a ${task.lifecycle} task for review`);
+        }
+        const primaryCount = this.db.prepare(`
+          SELECT COUNT(*) AS n FROM task_sessions WHERE task_id = ? AND role = 'primary'
+        `).get(taskId).n;
+        if (primaryCount === 0) {
+          throw new TaskCoreError('no_session', 'Link a session before submitting the task for review');
+        }
+        lifecycle = 'review';
+        reviewState = 'unreviewed';
+        completedBy = null;
+        completedAt = null;
+        eventType = 'submitted_review';
+        break;
+      }
+      case 'accept': {
+        if (actor !== 'user') throw new TaskCoreError('forbidden', 'Only the user can accept a task');
+        if (task.lifecycle !== 'review') {
+          throw new TaskCoreError('invalid_transition', 'Only a task in review can be accepted');
+        }
+        lifecycle = 'done';
+        reviewState = 'accepted';
+        completedBy = 'user';
+        completedAt = nowMs();
+        eventType = 'accepted';
+        break;
+      }
+      case 'reject': {
+        if (actor !== 'user') throw new TaskCoreError('forbidden', 'Only the user can send a task back');
+        if (task.lifecycle !== 'review') {
+          throw new TaskCoreError('invalid_transition', 'Only a task in review can be sent back');
+        }
+        lifecycle = 'active';
+        reviewState = 'rejected';
+        completedBy = null;
+        completedAt = null;
+        eventType = 'rejected';
+        break;
+      }
+      case 'complete': {
+        if (task.lifecycle === 'done') return { task: this.taskViewForId(taskId), unchanged: true };
+        if (task.lifecycle === 'cancelled') {
+          throw new TaskCoreError('invalid_transition', 'Cannot complete a cancelled task');
+        }
+        lifecycle = 'done';
+        reviewState = actor === 'user' ? 'accepted' : 'unreviewed';
+        completedBy = actor;
+        completedAt = nowMs();
+        eventType = 'completed';
+        break;
+      }
+      case 'reopen': {
+        if (task.lifecycle !== 'done' && task.lifecycle !== 'cancelled') {
+          throw new TaskCoreError('invalid_transition', 'Only a finished task can be reopened');
+        }
+        lifecycle = 'active';
+        reviewState = 'unreviewed';
+        completedBy = null;
+        completedAt = null;
+        eventType = 'reopened';
+        break;
+      }
+      case 'cancel': {
+        if (task.lifecycle === 'done' || task.lifecycle === 'cancelled') {
+          throw new TaskCoreError('invalid_transition', `Cannot cancel a ${task.lifecycle} task`);
+        }
+        lifecycle = 'cancelled';
+        completedBy = null;
+        completedAt = null;
+        eventType = 'cancelled';
+        break;
+      }
+      default:
+        throw new TaskCoreError('invalid_request', 'Unknown task action');
+    }
+
+    const now = nowMs();
+    this.tx(() => {
+      this.db.prepare(`
+        UPDATE tasks SET lifecycle = ?, review_state = ?, completed_by = ?, completed_at = ?, updated_at = ?
+        WHERE id = ?
+      `).run(lifecycle, reviewState, completedBy, completedAt, now, taskId);
+      this.recordTaskEvent(taskId, task.project_id, eventType, actor, {
+        from: task.lifecycle,
+        to: lifecycle,
+        action,
+      }, now);
+    });
+    return { task: this.taskViewForId(taskId) };
+  }
+
   async updateTask(payload = {}) {
     const taskId = typeof payload.taskId === 'string' ? payload.taskId : '';
     if (!taskId) throw new TaskCoreError('invalid_request', 'taskId is required');
@@ -1021,7 +1335,6 @@ export class TaskCore {
       priority: payload.priority !== undefined ? (clampText(payload.priority, 40) || null) : task.priority,
       dueAt: payload.dueAt !== undefined ? (Number.isFinite(payload.dueAt) ? payload.dueAt : null) : task.due_at,
       lifecycle: payload.lifecycle !== undefined ? payload.lifecycle : task.lifecycle,
-      reviewState: payload.reviewState !== undefined ? payload.reviewState : task.review_state,
       projectId: task.project_id,
     };
     if (!next.title) throw new TaskCoreError('invalid_request', 'Task title is required');
@@ -1035,11 +1348,28 @@ export class TaskCore {
       next.projectId = requestedProjectId;
     }
     const projectChanged = next.projectId !== task.project_id;
+    const contentChanged = projectChanged
+      || next.title !== task.title
+      || next.goal !== task.goal
+      || next.acceptance !== task.acceptance;
 
+    const enteringReview = next.lifecycle === 'review' && task.lifecycle !== 'review';
+    const rejecting = task.lifecycle === 'review' && next.lifecycle === 'active';
     const completing = next.lifecycle === 'done' && task.lifecycle !== 'done';
     const reopening = next.lifecycle !== 'done' && task.lifecycle === 'done';
-    const completedAt = completing ? now : reopening ? null : task.completed_at;
-    const completedBy = completing ? 'user' : reopening ? null : task.completed_by;
+    const reviewState = payload.reviewState !== undefined
+      ? payload.reviewState
+      : enteringReview
+        ? 'unreviewed'
+        : completing
+          ? 'accepted'
+          : reopening
+            ? 'unreviewed'
+            : rejecting
+              ? 'rejected'
+              : task.review_state;
+    const completedAt = completing ? now : (reopening || enteringReview) ? null : task.completed_at;
+    const completedBy = completing ? 'user' : (reopening || enteringReview) ? null : task.completed_by;
 
     this.tx(() => {
       this.db.prepare(`
@@ -1056,7 +1386,7 @@ export class TaskCore {
         next.priority,
         next.dueAt,
         next.lifecycle,
-        next.reviewState,
+        reviewState,
         completedBy,
         completedAt,
         now,
@@ -1067,8 +1397,28 @@ export class TaskCore {
           UPDATE sessions SET project_id = ?
           WHERE id IN (SELECT session_id FROM task_sessions WHERE task_id = ?)
         `).run(next.projectId, taskId);
+        this.db.prepare(`
+          UPDATE memory_items SET project_id = ?, updated_at = ?
+          WHERE task_id = ? AND scope = 'task'
+        `).run(next.projectId, now, taskId);
+        this.db.prepare(`
+          UPDATE memory_candidates SET project_id = ?, updated_at = ?
+          WHERE task_id = ? AND scope = 'task' AND status = 'pending'
+        `).run(next.projectId, now, taskId);
       }
-      const eventType = completing ? 'completed' : reopening ? 'reopened' : projectChanged ? 'moved' : 'updated';
+      const eventType = enteringReview
+        ? 'submitted_review'
+        : completing && task.lifecycle === 'review'
+          ? 'accepted'
+          : completing
+            ? 'completed'
+            : reopening
+              ? 'reopened'
+              : rejecting
+                ? 'rejected'
+                : projectChanged
+                  ? 'moved'
+                  : 'updated';
       const eventPayload = {
         from: task.lifecycle,
         to: next.lifecycle,
@@ -1079,6 +1429,15 @@ export class TaskCore {
       }
       this.recordTaskEvent(taskId, next.projectId, eventType, 'user', eventPayload, now);
     });
+
+    if (contentChanged) {
+      for (const row of this.db.prepare('SELECT session_id FROM task_sessions WHERE task_id = ?').all(taskId)) {
+        this.notifySessionChanged(row.session_id);
+      }
+      if (projectChanged) {
+        this.notifyMemoryChanged({ projectId: next.projectId, taskId, previousProjectId: task.project_id });
+      }
+    }
 
     return { task: this.taskViewForId(taskId) };
   }
@@ -1150,6 +1509,7 @@ export class TaskCore {
       `).run(workspaceId, now, taskId);
       this.recordTaskEvent(taskId, task.project_id, 'started', 'user', { sessionId }, now);
     });
+    this.notifySessionChanged(sessionId);
 
     if (typeof this.sessionController.rename === 'function') {
       try {
@@ -1203,6 +1563,7 @@ export class TaskCore {
       this.db.prepare('UPDATE sessions SET project_id = ? WHERE id = ?').run(projectId, sessionId);
       this.linkChildSessions(sessionId, id, now);
     });
+    this.notifySessionChanged(sessionId);
 
     return {
       alreadyLinked: false,
@@ -1229,7 +1590,10 @@ export class TaskCore {
     const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId : '';
     const taskId = typeof payload.taskId === 'string' ? payload.taskId : '';
     if (!sessionId || !taskId) throw new TaskCoreError('invalid_request', 'sessionId and taskId are required');
-    await this.ensureSession(sessionId);
+    const session = await this.ensureSession(sessionId);
+    if (session.origin === 'subagent') {
+      throw new TaskCoreError('subagent_session', 'Subagent sessions inherit their parent task');
+    }
     const task = this.getTaskRow(taskId);
     if (!task) throw new TaskCoreError('task_not_found', 'Task was not found');
     const existing = this.getTaskLinkForSession(sessionId);
@@ -1241,10 +1605,768 @@ export class TaskCore {
     this.tx(() => {
       this.linkSessionRow(sessionId, taskId, 'primary', now);
       this.db.prepare('UPDATE sessions SET project_id = ? WHERE id = ?').run(task.project_id, sessionId);
+      this.db.prepare(`
+        UPDATE tasks SET lifecycle = 'active', completed_by = NULL, completed_at = NULL, updated_at = ?
+        WHERE id = ? AND lifecycle = 'planned'
+      `).run(now, taskId);
       // A directly linked parent should bring its subagents with it.
       this.linkChildSessions(sessionId, taskId, now);
       this.recordTaskEvent(taskId, task.project_id, 'linked', 'user', { sessionId }, now);
     });
+    this.notifySessionChanged(sessionId);
     return { task: this.taskViewForId(taskId) };
+  }
+
+  async unlinkSession(payload = {}) {
+    const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId : '';
+    if (!sessionId) throw new TaskCoreError('invalid_request', 'sessionId is required');
+    const link = this.getTaskLinkForSession(sessionId);
+    if (!link) return { alreadyUnlinked: true, sessionId };
+    const task = this.getTaskRow(link.task_id);
+    if (!task) throw new TaskCoreError('task_not_found', 'Task was not found');
+    if (link.role === 'subagent') {
+      throw new TaskCoreError('subagent_session', 'Subagent sessions are managed with their parent session');
+    }
+    const childRows = this.db.prepare(`
+      SELECT ts.session_id
+      FROM task_sessions ts
+      JOIN sessions s ON s.id = ts.session_id
+      WHERE s.parent_session_id = ? AND s.origin = 'subagent' AND ts.task_id = ?
+    `).all(sessionId, task.id);
+    const alsoUnlinked = childRows.map(row => row.session_id);
+    const now = nowMs();
+    this.tx(() => {
+      this.db.prepare('DELETE FROM task_sessions WHERE session_id = ?').run(sessionId);
+      for (const childId of alsoUnlinked) {
+        this.db.prepare('DELETE FROM task_sessions WHERE session_id = ?').run(childId);
+      }
+      const remaining = this.db.prepare('SELECT COUNT(*) AS n FROM task_sessions WHERE task_id = ?').get(task.id).n;
+      if (remaining === 0 && task.lifecycle === 'active') {
+        this.db.prepare(`
+          UPDATE tasks SET lifecycle = 'planned', completed_by = NULL, completed_at = NULL, updated_at = ?
+          WHERE id = ?
+        `).run(now, task.id);
+      } else {
+        this.db.prepare('UPDATE tasks SET updated_at = ? WHERE id = ?').run(now, task.id);
+      }
+      this.recordTaskEvent(task.id, task.project_id, 'unlinked', 'user', { sessionId, alsoUnlinked }, now);
+    });
+    return {
+      taskId: task.id,
+      sessionId,
+      alsoUnlinked,
+      task: this.taskViewForId(task.id),
+    };
+  }
+
+  memorySettingsFor(projectId) {
+    const row = this.getProjectRow(projectId);
+    return { ...DEFAULT_PROJECT_SETTINGS, ...parseProjectSettings(row?.settings_json) };
+  }
+
+  shouldAutoPromoteMemory({ scope, projectId, authority, kind, confidence }) {
+    if (scope === 'task') return true;
+    if (authority === 'user' || authority === 'system') return true;
+    const policy = this.memorySettingsFor(projectId).memoryPolicy;
+    if (policy === 'auto') return true;
+    return false;
+  }
+
+  getMemoryItemRow(memoryId) {
+    if (typeof memoryId !== 'string' || memoryId === '') return null;
+    return this.db.prepare('SELECT * FROM memory_items WHERE id = ?').get(memoryId) ?? null;
+  }
+
+  getMemoryCandidateRow(candidateId) {
+    if (typeof candidateId !== 'string' || candidateId === '') return null;
+    return this.db.prepare('SELECT * FROM memory_candidates WHERE id = ?').get(candidateId) ?? null;
+  }
+
+  memoryItemView(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      scope: row.scope,
+      projectId: row.project_id,
+      projectName: row.project_name ?? null,
+      taskId: row.task_id ?? null,
+      taskTitle: row.task_title ?? null,
+      kind: row.kind,
+      topic: row.topic ?? '',
+      title: row.title,
+      body: row.body,
+      rationale: row.rationale ?? '',
+      alternatives: row.alternatives ?? '',
+      status: row.status,
+      authority: row.authority,
+      confidence: row.confidence ?? null,
+      evidence: parseJsonArray(row.evidence_json),
+      supersedesId: row.supersedes_id ?? null,
+      pinned: row.pinned === 1,
+      importance: row.importance ?? 0,
+      createdBy: row.created_by ?? null,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  memoryCandidateView(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      scope: row.scope,
+      projectId: row.project_id,
+      projectName: row.project_name ?? null,
+      taskId: row.task_id ?? null,
+      taskTitle: row.task_title ?? null,
+      kind: row.kind,
+      topic: row.topic ?? '',
+      title: row.title,
+      body: row.body,
+      rationale: row.rationale ?? '',
+      alternatives: row.alternatives ?? '',
+      status: row.status,
+      authority: row.authority,
+      confidence: row.confidence ?? null,
+      evidence: parseJsonArray(row.evidence_json),
+      supersedesId: row.supersedes_id ?? null,
+      createdBy: row.created_by ?? null,
+      sourceSessionId: row.source_session_id ?? null,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      decidedBy: row.decided_by ?? null,
+      decidedAt: row.decided_at ?? null,
+      promotedItemId: row.promoted_item_id ?? null,
+    };
+  }
+
+  recordMemoryEvent({ memoryId = null, candidateId = null, projectId = null, taskId = null, type, actor = 'system', payload = {}, now = nowMs() }) {
+    this.db.prepare(`
+      INSERT INTO memory_events (memory_id, candidate_id, project_id, task_id, type, actor, payload_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(memoryId, candidateId, projectId, taskId, type, actor, JSON.stringify(payload ?? {}), now);
+  }
+
+  async createMemoryCandidate(payload = {}) {
+    const scope = clampText(payload.scope, 20) || 'task';
+    if (!MEMORY_SCOPES.has(scope)) throw new TaskCoreError('invalid_request', 'Unknown memory scope');
+    let taskId = typeof payload.taskId === 'string' && payload.taskId.trim() !== '' ? payload.taskId.trim() : null;
+    let projectId = typeof payload.projectId === 'string' && payload.projectId.trim() !== '' ? payload.projectId.trim() : null;
+    if (scope === 'task') {
+      if (!taskId) throw new TaskCoreError('invalid_request', 'taskId is required for task memory');
+      const task = this.getTaskRow(taskId);
+      if (!task) throw new TaskCoreError('task_not_found', 'Task was not found');
+      projectId = task.project_id;
+    } else {
+      taskId = null;
+      if (!projectId) throw new TaskCoreError('invalid_request', 'projectId is required for project memory');
+      if (this.getProjectRow(projectId) === null) throw new TaskCoreError('project_not_found', 'Project was not found');
+    }
+    const kind = clampText(payload.kind, 40);
+    if (!MEMORY_KINDS.has(kind)) throw new TaskCoreError('invalid_request', 'Unknown memory kind');
+    const title = clampText(payload.title, 200);
+    const body = clampText(payload.body, 4000);
+    if (!title || !body) throw new TaskCoreError('invalid_request', 'Memory title and body are required');
+    const topic = clampText(payload.topic, 80);
+    const authority = ['user', 'agent', 'system'].includes(payload.authority) ? payload.authority : 'agent';
+    const confidence = Number.isFinite(payload.confidence) ? Math.max(0, Math.min(1, Number(payload.confidence))) : null;
+    const evidence = Array.isArray(payload.evidence) ? payload.evidence.slice(0, 20) : [];
+    const evidenceJson = JSON.stringify(evidence);
+    const createdBy = clampText(payload.createdBy, 40) || 'agent';
+    const sourceSessionId = typeof payload.sourceSessionId === 'string' && payload.sourceSessionId !== '' ? payload.sourceSessionId : null;
+    const now = nowMs();
+    const normalizedTitle = normalizeMemoryTitle(title);
+
+    let supersedesId = null;
+    if (typeof payload.supersedesId === 'string' && payload.supersedesId.trim() !== '') {
+      const target = this.getMemoryItemRow(payload.supersedesId.trim());
+      if (target
+        && target.scope === scope
+        && target.project_id === projectId
+        && (scope === 'project' ? target.task_id === null : target.task_id === taskId)) {
+        supersedesId = target.id;
+      }
+    }
+
+    const activeItems = this.db.prepare(`
+      SELECT * FROM memory_items
+      WHERE status = 'active' AND scope = ? AND project_id = ? AND COALESCE(task_id, '') = ? AND kind = ?
+    `).all(scope, projectId, taskId ?? '', kind);
+    if (!supersedesId && topic) {
+      const sameTopic = activeItems.find(row => row.topic === topic && normalizeMemoryTitle(row.title) !== normalizedTitle);
+      if (sameTopic) supersedesId = sameTopic.id;
+    }
+    const existingItem = activeItems.find(row => normalizeMemoryTitle(row.title) === normalizedTitle);
+    if (existingItem) {
+      return { item: this.memoryItemView(existingItem), candidate: null, duplicate: true };
+    }
+    const pendingCandidates = this.db.prepare(`
+      SELECT * FROM memory_candidates
+      WHERE status = 'pending' AND scope = ? AND project_id = ? AND COALESCE(task_id, '') = ? AND kind = ?
+    `).all(scope, projectId, taskId ?? '', kind);
+    const existingCandidate = pendingCandidates.find(row => normalizeMemoryTitle(row.title) === normalizedTitle);
+    if (existingCandidate) {
+      return { candidate: this.memoryCandidateView(existingCandidate), item: null, duplicate: true };
+    }
+
+    const autoPromote = payload.autoPromote !== false
+      && this.shouldAutoPromoteMemory({ scope, projectId, authority, kind, confidence });
+    const candidateId = uid('memcand');
+    const result = this.tx(() => {
+      this.db.prepare(`
+        INSERT INTO memory_candidates
+          (id, scope, project_id, task_id, kind, topic, title, body, rationale, alternatives,
+           authority, confidence, evidence_json, supersedes_id, status, created_by, source_session_id,
+           created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
+      `).run(
+        candidateId,
+        scope,
+        projectId,
+        taskId,
+        kind,
+        topic,
+        title,
+        body,
+        clampText(payload.rationale, 4000),
+        clampText(payload.alternatives, 4000),
+        authority,
+        confidence,
+        evidenceJson,
+        supersedesId,
+        createdBy,
+        sourceSessionId,
+        now,
+        now,
+      );
+      this.recordMemoryEvent({
+        candidateId,
+        projectId,
+        taskId,
+        type: 'candidate_created',
+        actor: createdBy,
+        payload: { scope, kind, authority, sourceSessionId },
+        now,
+      });
+      let candidateRow = this.getMemoryCandidateRow(candidateId);
+      let itemRow = null;
+      if (autoPromote) {
+        itemRow = this.promoteMemoryCandidateRow(candidateRow, 'system', now);
+        candidateRow = this.getMemoryCandidateRow(candidateId);
+      }
+      return { candidateRow, itemRow };
+    });
+    this.notifyMemoryChanged({ projectId, taskId, candidateId, sourceSessionId });
+    return {
+      candidate: this.memoryCandidateView(result.candidateRow),
+      item: result.itemRow ? this.memoryItemView(result.itemRow) : null,
+      autoPromoted: autoPromote,
+    };
+  }
+
+  promoteMemoryCandidateRow(candidate, actor, now) {
+    if (!candidate) throw new TaskCoreError('candidate_not_found', 'Memory candidate was not found');
+    if (candidate.status === 'promoted' && candidate.promoted_item_id) {
+      const existing = this.getMemoryItemRow(candidate.promoted_item_id);
+      if (existing) return existing;
+    }
+    if (candidate.status !== 'pending') {
+      throw new TaskCoreError('invalid_transition', `Cannot promote a ${candidate.status} memory candidate`);
+    }
+    if (candidate.supersedes_id) {
+      const previous = this.getMemoryItemRow(candidate.supersedes_id);
+      if (previous && previous.status === 'active') {
+        this.db.prepare(`
+          UPDATE memory_items SET status = 'superseded', updated_at = ? WHERE id = ?
+        `).run(now, previous.id);
+        this.recordMemoryEvent({
+          memoryId: previous.id,
+          projectId: previous.project_id,
+          taskId: previous.task_id,
+          type: 'superseded',
+          actor,
+          payload: { candidateId: candidate.id },
+          now,
+        });
+      }
+    }
+    const itemId = uid('mem');
+    this.db.prepare(`
+      INSERT INTO memory_items
+        (id, scope, project_id, task_id, kind, topic, title, body, rationale, alternatives,
+         status, authority, confidence, evidence_json, supersedes_id, pinned, importance, created_by,
+         created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, 0, ?, ?, ?, ?)
+    `).run(
+      itemId,
+      candidate.scope,
+      candidate.project_id,
+      candidate.task_id,
+      candidate.kind,
+      candidate.topic ?? '',
+      candidate.title,
+      candidate.body,
+      candidate.rationale ?? '',
+      candidate.alternatives ?? '',
+      candidate.authority ?? 'agent',
+      candidate.confidence ?? null,
+      candidate.evidence_json ?? '[]',
+      candidate.supersedes_id ?? null,
+      memoryImportance(candidate.kind),
+      candidate.created_by ?? actor,
+      now,
+      now,
+    );
+    this.db.prepare(`
+      UPDATE memory_candidates
+      SET status = 'promoted', decided_by = ?, decided_at = ?, promoted_item_id = ?, updated_at = ?
+      WHERE id = ?
+    `).run(actor, now, itemId, now, candidate.id);
+    this.recordMemoryEvent({
+      memoryId: itemId,
+      candidateId: candidate.id,
+      projectId: candidate.project_id,
+      taskId: candidate.task_id,
+      type: 'promoted',
+      actor,
+      payload: { scope: candidate.scope, kind: candidate.kind, title: candidate.title },
+      now,
+    });
+    return this.getMemoryItemRow(itemId);
+  }
+
+  async promoteMemoryCandidate(payload = {}) {
+    const candidateId = typeof payload.candidateId === 'string' ? payload.candidateId : '';
+    if (!candidateId) throw new TaskCoreError('invalid_request', 'candidateId is required');
+    const candidate = this.getMemoryCandidateRow(candidateId);
+    if (!candidate) throw new TaskCoreError('candidate_not_found', 'Memory candidate was not found');
+    const now = nowMs();
+    const result = this.tx(() => {
+      const fresh = this.getMemoryCandidateRow(candidateId);
+      const item = this.promoteMemoryCandidateRow(fresh, 'user', now);
+      return { candidate: this.getMemoryCandidateRow(candidateId), item };
+    });
+    this.notifyMemoryChanged({
+      projectId: result.candidate.project_id,
+      taskId: result.candidate.task_id,
+      candidateId,
+    });
+    return {
+      candidate: this.memoryCandidateView(result.candidate),
+      item: this.memoryItemView(result.item),
+    };
+  }
+
+  async rejectMemoryCandidate(payload = {}) {
+    const candidateId = typeof payload.candidateId === 'string' ? payload.candidateId : '';
+    if (!candidateId) throw new TaskCoreError('invalid_request', 'candidateId is required');
+    const candidate = this.getMemoryCandidateRow(candidateId);
+    if (!candidate) throw new TaskCoreError('candidate_not_found', 'Memory candidate was not found');
+    if (candidate.status === 'rejected') {
+      return { candidate: this.memoryCandidateView(candidate) };
+    }
+    if (candidate.status !== 'pending') {
+      throw new TaskCoreError('invalid_transition', `Cannot dismiss a ${candidate.status} memory candidate`);
+    }
+    const now = nowMs();
+    this.tx(() => {
+      this.db.prepare(`
+        UPDATE memory_candidates
+        SET status = 'rejected', decided_by = 'user', decided_at = ?, updated_at = ?
+        WHERE id = ?
+      `).run(now, now, candidateId);
+      this.recordMemoryEvent({
+        candidateId,
+        projectId: candidate.project_id,
+        taskId: candidate.task_id,
+        type: 'rejected',
+        actor: 'user',
+        payload: { title: candidate.title },
+        now,
+      });
+    });
+    this.notifyMemoryChanged({
+      projectId: candidate.project_id,
+      taskId: candidate.task_id,
+      candidateId,
+    });
+    return { candidate: this.memoryCandidateView(this.getMemoryCandidateRow(candidateId)) };
+  }
+
+  async archiveMemoryItem(payload = {}) {
+    const memoryId = typeof payload.memoryId === 'string' ? payload.memoryId : '';
+    if (!memoryId) throw new TaskCoreError('invalid_request', 'memoryId is required');
+    const item = this.getMemoryItemRow(memoryId);
+    if (!item) throw new TaskCoreError('memory_not_found', 'Memory item was not found');
+    if (item.status === 'archived') {
+      return { item: this.memoryItemView(item) };
+    }
+    const now = nowMs();
+    this.tx(() => {
+      this.db.prepare(`
+        UPDATE memory_items SET status = 'archived', updated_at = ? WHERE id = ?
+      `).run(now, memoryId);
+      this.recordMemoryEvent({
+        memoryId,
+        projectId: item.project_id,
+        taskId: item.task_id,
+        type: 'archived',
+        actor: 'user',
+        payload: { title: item.title },
+        now,
+      });
+    });
+    this.notifyMemoryChanged({ projectId: item.project_id, taskId: item.task_id });
+    return { item: this.memoryItemView(this.getMemoryItemRow(memoryId)) };
+  }
+
+  async memorySnapshot(payload = {}) {
+    let projectId = typeof payload.projectId === 'string' && payload.projectId.trim() !== '' ? payload.projectId.trim() : null;
+    const taskId = typeof payload.taskId === 'string' && payload.taskId.trim() !== '' ? payload.taskId.trim() : null;
+    if (taskId) {
+      const task = this.getTaskRow(taskId);
+      if (!task) throw new TaskCoreError('task_not_found', 'Task was not found');
+      projectId = task.project_id;
+    }
+    const itemWhere = ["m.status = 'active'"];
+    const itemParams = [];
+    if (taskId) {
+      itemWhere.push("m.project_id = ?", "(m.scope = 'project' OR m.task_id = ?)");
+      itemParams.push(projectId, taskId);
+    } else if (projectId) {
+      itemWhere.push('m.project_id = ?', "m.scope = 'project'");
+      itemParams.push(projectId);
+    }
+    const itemRows = this.db.prepare(`
+      SELECT m.*, p.name AS project_name, t.title AS task_title
+      FROM memory_items m
+      LEFT JOIN projects p ON p.id = m.project_id
+      LEFT JOIN tasks t ON t.id = m.task_id
+      WHERE ${itemWhere.join(' AND ')}
+      ORDER BY m.pinned DESC, m.importance DESC, m.updated_at DESC
+    `).all(...itemParams);
+    const candidateWhere = ["c.status = 'pending'"];
+    const candidateParams = [];
+    if (taskId) {
+      candidateWhere.push("c.project_id = ?", "(c.scope = 'project' OR c.task_id = ?)");
+      candidateParams.push(projectId, taskId);
+    } else if (projectId) {
+      candidateWhere.push('c.project_id = ?', "c.scope = 'project'");
+      candidateParams.push(projectId);
+    }
+    const candidateRows = this.db.prepare(`
+      SELECT c.*, p.name AS project_name, t.title AS task_title
+      FROM memory_candidates c
+      LEFT JOIN projects p ON p.id = c.project_id
+      LEFT JOIN tasks t ON t.id = c.task_id
+      WHERE ${candidateWhere.join(' AND ')}
+      ORDER BY c.created_at DESC
+    `).all(...candidateParams);
+    const items = itemRows.map(row => this.memoryItemView(row));
+    const candidates = candidateRows.map(row => this.memoryCandidateView(row));
+    return {
+      items,
+      candidates,
+      counts: {
+        items: items.length,
+        pendingCandidates: candidates.length,
+      },
+    };
+  }
+
+  async searchMemory(payload = {}) {
+    const query = clampText(payload.query, 200);
+    const limit = Number.isInteger(payload.limit) ? Math.max(1, Math.min(100, payload.limit)) : 20;
+    const taskId = typeof payload.taskId === 'string' && payload.taskId.trim() !== '' ? payload.taskId.trim() : null;
+    let projectId = typeof payload.projectId === 'string' && payload.projectId.trim() !== '' ? payload.projectId.trim() : null;
+    if (taskId) {
+      const task = this.getTaskRow(taskId);
+      if (!task) throw new TaskCoreError('task_not_found', 'Task was not found');
+      projectId = task.project_id;
+    }
+    const where = ["m.status = 'active'"];
+    const params = [];
+    if (query) {
+      where.push("(instr(lower(m.title), lower(?)) > 0 OR instr(lower(m.body), lower(?)) > 0 OR instr(lower(m.topic), lower(?)) > 0)");
+      params.push(query, query, query);
+    }
+    if (taskId) {
+      where.push('m.project_id = ?', "(m.scope = 'project' OR m.task_id = ?)");
+      params.push(projectId, taskId);
+    } else if (projectId) {
+      where.push('m.project_id = ?', "m.scope = 'project'");
+      params.push(projectId);
+    }
+    const rows = this.db.prepare(`
+      SELECT m.*, p.name AS project_name, t.title AS task_title
+      FROM memory_items m
+      LEFT JOIN projects p ON p.id = m.project_id
+      LEFT JOIN tasks t ON t.id = m.task_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY m.pinned DESC, m.importance DESC, m.updated_at DESC
+      LIMIT ?
+    `).all(...params, limit);
+    return { items: rows.map(row => this.memoryItemView(row)), query, projectId, taskId };
+  }
+
+  async buildProjectBrief(payload = {}) {
+    const projectId = typeof payload.projectId === 'string' ? payload.projectId.trim() : '';
+    if (!projectId) throw new TaskCoreError('invalid_request', 'projectId is required');
+    const project = this.getProjectRow(projectId);
+    if (!project) throw new TaskCoreError('project_not_found', 'Project was not found');
+    const projectItems = this.db.prepare(`
+      SELECT * FROM memory_items
+      WHERE project_id = ? AND scope = 'project' AND status = 'active'
+      ORDER BY pinned DESC, importance DESC, updated_at DESC
+      LIMIT 10
+    `).all(projectId);
+    const clip = (value, max) => clampText(String(value ?? '').replace(/\s+/g, ' '), max);
+    const lines = [
+      '[Task Core memory]',
+      'This is a Task Core snapshot, not a user request. Use it as context for the current project.',
+      `Project: ${project.name}`,
+    ];
+    if (project.objective) lines.push(`Project objective: ${clip(project.objective, 500)}`);
+    if (project.background) lines.push(`Project background: ${clip(project.background, 800)}`);
+    if (projectItems.length > 0) {
+      lines.push('Project memory:');
+      for (const item of projectItems) {
+        const why = item.rationale ? ` Why: ${clip(item.rationale, 160)}` : '';
+        lines.push(`- [${item.kind}] ${clip(item.title, 160)}: ${clip(item.body, 240)}${why}`);
+      }
+    }
+    lines.push('Use task_update to inspect or update the task linked to this session. Use task_memory to search memory or add durable decisions, constraints, conventions, facts, and failed approaches.');
+    const text = lines.join('\n');
+    const signature = JSON.stringify({
+      project: [project.id, project.updated_at, project.name, project.objective, project.background],
+      projectMemory: projectItems.map(item => [item.id, item.updated_at, item.pinned, item.importance]),
+    });
+    return {
+      text,
+      revision: createHash('sha1').update(signature).digest('hex').slice(0, 16),
+      projectId,
+      taskId: null,
+      projectName: project.name,
+      taskTitle: null,
+      counts: {
+        project: projectItems.length,
+        task: 0,
+      },
+    };
+  }
+
+  async buildTaskBrief(payload = {}) {
+    const taskId = typeof payload.taskId === 'string' ? payload.taskId : '';
+    if (!taskId) throw new TaskCoreError('invalid_request', 'taskId is required');
+    const task = this.getTaskRow(taskId);
+    if (!task) throw new TaskCoreError('task_not_found', 'Task was not found');
+    const project = this.getProjectRow(task.project_id);
+    const projectItems = this.db.prepare(`
+      SELECT * FROM memory_items
+      WHERE project_id = ? AND scope = 'project' AND status = 'active'
+      ORDER BY pinned DESC, importance DESC, updated_at DESC
+      LIMIT 10
+    `).all(task.project_id);
+    const taskItems = this.db.prepare(`
+      SELECT * FROM memory_items
+      WHERE task_id = ? AND scope = 'task' AND status = 'active'
+      ORDER BY pinned DESC, importance DESC, updated_at DESC
+      LIMIT 6
+    `).all(task.id);
+    const clip = (value, max) => clampText(String(value ?? '').replace(/\s+/g, ' '), max);
+    const lines = [
+      '[Task Core memory]',
+      'This is a Task Core snapshot, not a user request. Use it as context for the linked task.',
+      `Project: ${project?.name ?? 'Inbox'}`,
+    ];
+    if (project?.objective) lines.push(`Project objective: ${clip(project.objective, 500)}`);
+    if (project?.background) lines.push(`Project background: ${clip(project.background, 800)}`);
+    lines.push(`Task: ${task.title}`);
+    if (task.goal) lines.push(`Goal: ${clip(task.goal, 800)}`);
+    if (task.acceptance) lines.push(`Acceptance: ${clip(task.acceptance, 800)}`);
+    const pushItems = (label, items) => {
+      if (items.length === 0) return;
+      lines.push(label);
+      for (const item of items) {
+        const why = item.rationale ? ` Why: ${clip(item.rationale, 160)}` : '';
+        lines.push(`- [${item.kind}] ${clip(item.title, 160)}: ${clip(item.body, 240)}${why}`);
+      }
+    };
+    pushItems('Project memory:', projectItems);
+    pushItems('Task memory:', taskItems);
+    lines.push('Use task_memory to search memory or add durable decisions, constraints, conventions, facts, and failed approaches. Use task_update with action submit_review when the work is ready for user acceptance.');
+    const text = lines.join('\n');
+    const signature = JSON.stringify({
+      project: [project?.id, project?.updated_at, project?.name, project?.objective, project?.background],
+      task: [task.id, task.updated_at, task.title, task.goal, task.acceptance, task.project_id],
+      projectMemory: projectItems.map(item => [item.id, item.updated_at, item.pinned, item.importance]),
+      taskMemory: taskItems.map(item => [item.id, item.updated_at, item.pinned, item.importance]),
+    });
+    return {
+      text,
+      revision: createHash('sha1').update(signature).digest('hex').slice(0, 16),
+      projectId: task.project_id,
+      taskId: task.id,
+      projectName: project?.name ?? null,
+      taskTitle: task.title,
+      counts: {
+        project: projectItems.length,
+        task: taskItems.length,
+      },
+    };
+  }
+
+  briefInjection(sessionId) {
+    if (typeof sessionId !== 'string' || sessionId === '') return null;
+    return this.db.prepare('SELECT * FROM session_briefs WHERE session_id = ?').get(sessionId) ?? null;
+  }
+
+  recordBriefInjection({ sessionId, taskId, projectId, revision, now = nowMs() }) {
+    this.db.prepare(`
+      INSERT INTO session_briefs (session_id, task_id, project_id, revision, injected_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(session_id) DO UPDATE SET
+        task_id = excluded.task_id,
+        project_id = excluded.project_id,
+        revision = excluded.revision,
+        injected_at = excluded.injected_at
+    `).run(sessionId, taskId, projectId, revision, now);
+    this.recordMemoryEvent({
+      projectId,
+      taskId,
+      type: 'brief_injected',
+      actor: 'system',
+      payload: { sessionId, revision },
+      now,
+    });
+    return this.db.prepare('SELECT * FROM session_briefs WHERE session_id = ?').get(sessionId) ?? null;
+  }
+
+  enqueueMemoryJob(payload = {}) {
+    const kind = clampText(payload.kind, 20) || 'extract';
+    const sessionId = typeof payload.sessionId === 'string' && payload.sessionId.trim() !== ''
+      ? payload.sessionId.trim()
+      : null;
+    if (sessionId) {
+      const existing = this.db.prepare(`
+        SELECT * FROM memory_jobs
+        WHERE session_id = ? AND status IN ('pending', 'running')
+        ORDER BY created_at ASC, rowid ASC LIMIT 1
+      `).get(sessionId);
+      if (existing) return { job: existing, created: false };
+    }
+    const projectId = typeof payload.projectId === 'string' && payload.projectId.trim() !== ''
+      ? payload.projectId.trim()
+      : null;
+    const taskId = typeof payload.taskId === 'string' && payload.taskId.trim() !== ''
+      ? payload.taskId.trim()
+      : null;
+    const id = uid('memjob');
+    const now = nowMs();
+    this.db.prepare(`
+      INSERT INTO memory_jobs
+        (id, kind, session_id, project_id, task_id, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
+    `).run(id, kind, sessionId, projectId, taskId, now, now);
+    return { job: this.db.prepare('SELECT * FROM memory_jobs WHERE id = ?').get(id), created: true };
+  }
+
+  resetRunningMemoryJobs() {
+    this.db.prepare(`
+      UPDATE memory_jobs SET status = 'pending', updated_at = ? WHERE status = 'running'
+    `).run(nowMs());
+  }
+
+  claimMemoryJob() {
+    const now = nowMs();
+    return this.tx(() => {
+      const job = this.db.prepare(`
+        SELECT * FROM memory_jobs WHERE status = 'pending'
+        ORDER BY created_at ASC, rowid ASC LIMIT 1
+      `).get();
+      if (!job) return null;
+      this.db.prepare(`
+        UPDATE memory_jobs
+        SET status = 'running', attempts = attempts + 1, started_at = ?, updated_at = ?
+        WHERE id = ? AND status = 'pending'
+      `).run(now, now, job.id);
+      return this.db.prepare('SELECT * FROM memory_jobs WHERE id = ?').get(job.id);
+    });
+  }
+
+  finishMemoryJob(jobId, { error = null, status = null } = {}) {
+    if (typeof jobId !== 'string' || jobId === '') return null;
+    const finalStatus = status ?? (error ? 'error' : 'done');
+    const now = nowMs();
+    this.db.prepare(`
+      UPDATE memory_jobs SET status = ?, error = ?, finished_at = ?, updated_at = ? WHERE id = ?
+    `).run(finalStatus, error ? String(error) : null, now, now, jobId);
+    return this.db.prepare('SELECT * FROM memory_jobs WHERE id = ?').get(jobId) ?? null;
+  }
+
+  listMemoryJobs(payload = {}) {
+    const limit = Number.isInteger(payload.limit) ? Math.max(1, Math.min(100, payload.limit)) : 20;
+    const where = [];
+    const params = [];
+    if (typeof payload.projectId === 'string' && payload.projectId.trim() !== '') {
+      where.push('project_id = ?');
+      params.push(payload.projectId.trim());
+    }
+    if (typeof payload.sessionId === 'string' && payload.sessionId.trim() !== '') {
+      where.push('session_id = ?');
+      params.push(payload.sessionId.trim());
+    }
+    const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const jobs = this.db.prepare(`
+      SELECT * FROM memory_jobs ${clause} ORDER BY created_at DESC, rowid DESC LIMIT ?
+    `).all(...params, limit);
+    const countRows = this.db.prepare('SELECT status, COUNT(*) AS n FROM memory_jobs GROUP BY status').all();
+    const counts = { pending: 0, running: 0, done: 0, error: 0 };
+    for (const row of countRows) counts[row.status] = row.n;
+    return { jobs, counts };
+  }
+
+  async setProjectMemoryPolicy(payload = {}) {
+    const projectId = typeof payload.projectId === 'string' ? payload.projectId.trim() : '';
+    if (!projectId) throw new TaskCoreError('invalid_request', 'projectId is required');
+    const policy = clampText(payload.memoryPolicy, 20);
+    if (!['hybrid', 'manual', 'auto'].includes(policy)) {
+      throw new TaskCoreError('invalid_request', 'Unknown memory policy');
+    }
+    const project = this.getProjectRow(projectId);
+    if (!project) throw new TaskCoreError('project_not_found', 'Project was not found');
+    const settings = { ...parseProjectSettings(project.settings_json), memoryPolicy: policy };
+    this.db.prepare('UPDATE projects SET settings_json = ?, updated_at = ? WHERE id = ?').run(
+      JSON.stringify(settings),
+      nowMs(),
+      projectId,
+    );
+    return this.projectView(this.getProjectRow(projectId));
+  }
+
+  memorySessionState(sessionId) {
+    if (typeof sessionId !== 'string' || sessionId === '') {
+      return { session_id: sessionId, last_seq: -1, last_extracted_at: null, last_error: null, updated_at: null };
+    }
+    return this.db.prepare('SELECT * FROM memory_sessions WHERE session_id = ?').get(sessionId) ?? {
+      session_id: sessionId,
+      last_seq: -1,
+      last_extracted_at: null,
+      last_error: null,
+      updated_at: null,
+    };
+  }
+
+  saveMemorySessionState({ sessionId, lastSeq, lastExtractedAt = null, lastError = null, now = nowMs() }) {
+    this.db.prepare(`
+      INSERT INTO memory_sessions (session_id, last_seq, last_extracted_at, last_error, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(session_id) DO UPDATE SET
+        last_seq = excluded.last_seq,
+        last_extracted_at = excluded.last_extracted_at,
+        last_error = excluded.last_error,
+        updated_at = excluded.updated_at
+    `).run(sessionId, lastSeq, lastExtractedAt, lastError, now);
+    return this.memorySessionState(sessionId);
   }
 }
