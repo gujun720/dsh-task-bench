@@ -16,6 +16,7 @@ Every card shows the workspace name (from the workspace registry, falling back t
 
 - `Planned` — a task exists but has no session.
 - New tasks can be saved as planned, or created and started in one step.
+- The `Edit` action on a task card changes its title, goal, acceptance, and project; moving a task also updates the project of its linked sessions (including subagents).
 - A task can link multiple sessions; sessions are attached to the task, not the other way
   around.
 - The session header (or the new-session area for a blank session) shows a `Project · Task`

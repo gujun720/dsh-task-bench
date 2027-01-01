@@ -39,6 +39,7 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 
 - **四列**：`待开始 / 进行中 / 待验收 / 已完结`。待开始表示任务已创建但还没有启动 Session。
 - **新建项目 / 新建任务**：在 Task Board 顶栏创建；新任务可以保存为待开始，也可以直接创建并启动 Session。
+- **编辑任务**：任务卡上的 `编辑` 可以修改标题、目标、验收标准和所属项目；移动项目后，任务关联的 Session 也归入新项目。
 - **会话归属**：新 Session 按 workspace 自动归入 Project，但默认不自动创建 Task。会话标题旁（空白会话则在新会话区域）有 `项目 · 任务` 标签，可一键创建任务或关联已有任务。
 - **启动**：从任务卡点开始会创建并打开 Session；标签会显示所属项目与任务。
 - **历史导入**：首次启动时扫描现有 Session，按根会话生成导入任务，并把子 Agent 会话挂到父任务；整个元数据导入不调用 LLM。
@@ -196,6 +197,7 @@ A session is not a task, though. The bundle also ships a Host-side **Task Core**
 
 - **Four columns** — `Planned / In progress / In review / Done`. Planned means the task exists but has no session yet.
 - **Projects and tasks** — created from the Task Board toolbar. A task can be saved as planned or created and started in one step.
+- **Edit** — the `Edit` action on a task card changes its title, goal, acceptance, and project. Moving a task moves its linked sessions to the new project too.
 - **Session links** — new sessions are assigned to the project inferred from their workspace, but do not create a task by default. The session header (or the new-session area for a blank session) shows a `Project · Task` chip with one-click create/link actions.
 - **Start** — starting a task creates and opens its session; the chip shows the linked project and task.
 - **History** — the first start imports existing sessions as tasks (one per root session), attaching subagent sessions to the parent task. The metadata import does not call an LLM.

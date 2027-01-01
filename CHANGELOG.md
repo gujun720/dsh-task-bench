@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Add **Edit task** on Task Board cards to change the title, goal, acceptance, and project.
+- `updateTask` accepts `projectId`; moving a task also moves its linked sessions (including subagents) to the new project and records a `moved` event.
+- Moving to an unknown project is rejected with `project_not_found`.
+
 ## 0.5.0
 
 - Add **Task Core**: a Host-side SQLite ledger for projects, tasks, and session links.

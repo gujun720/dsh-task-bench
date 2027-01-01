@@ -20,7 +20,7 @@ schema generation. It contains:
 | `sessions` | Session metadata mirror: title, cwd, workspace, project, origin, parent, revision |
 | `tasks` | Task title, goal, acceptance, lifecycle, review state, source, workspace |
 | `task_sessions` | Session → task link and role (`primary` / `subagent`) |
-| `task_events` | Audit records for imports, starts, links, lifecycle changes |
+| `task_events` | Audit records for imports, starts, links, lifecycle changes, and project moves |
 | `meta` | Bootstrap/import flags and scan timestamps |
 
 Session transcripts, tool output, and attachments are not copied into this database.
@@ -64,13 +64,16 @@ Each method accepts a JSON object and returns `{ ok: true, value }` or
 | `sessionInfo` | `{ sessionId }` | Session, project, linked task, role |
 | `createProject` | `{ name, objective?, background?, workspaceId? }` | Project |
 | `createTask` | `{ projectId?, workspaceId?, title, goal?, acceptance?, startNow? }` | Task and optional session |
-| `updateTask` | `{ taskId, title?, goal?, acceptance?, lifecycle?, ... }` | Task |
+| `updateTask` | `{ taskId, title?, goal?, acceptance?, projectId?, lifecycle?, ... }` | Task |
 | `startTask` | `{ taskId, workspaceId? }` | Task and session ID |
 | `createTaskFromSession` | `{ sessionId, projectId?, title?, goal? }` | Task and link |
 | `linkSession` | `{ sessionId, taskId }` | Task link |
 
 Client creation connects to DSH's `sessionController.create()`; it never fabricates a
-session. `updateTask` currently supports the Task Board complete/reopen actions.
+session. `updateTask` supports Task Board field edits, project moves, and the
+complete/reopen actions. Moving a task updates `tasks.project_id`, updates the
+`sessions.project_id` of every session linked to that task, and records a `moved` event
+with the previous and new project IDs.
 
 ## Session rules
 

@@ -138,6 +138,9 @@ window.__ModuleLoader__.load({
       createTask: '创建任务',
       createAndStart: '创建并启动',
       saveForLater: '保存为待开始',
+      edit: '编辑',
+      editTask: '编辑任务',
+      save: '保存',
       taskTitle: '任务标题',
       taskGoal: '任务目的',
       taskAcceptance: '验收标准',
@@ -148,6 +151,7 @@ window.__ModuleLoader__.load({
       taskBoardError: '任务板加载失败',
       taskBoardImportedHint: '已导入 {n} 个历史任务',
       startFailed: '启动任务失败',
+      taskMoved: '已移动到项目：{project}',
       createFailed: '创建失败',
       linkFailed: '关联失败',
       updateFailed: '操作失败',
@@ -243,6 +247,9 @@ window.__ModuleLoader__.load({
       createTask: 'Create task',
       createAndStart: 'Create and start',
       saveForLater: 'Save as planned',
+      edit: 'Edit',
+      editTask: 'Edit task',
+      save: 'Save',
       taskTitle: 'Task title',
       taskGoal: 'Goal',
       taskAcceptance: 'Acceptance',
@@ -253,6 +260,7 @@ window.__ModuleLoader__.load({
       taskBoardError: 'Could not load Task Board',
       taskBoardImportedHint: '{n} historical tasks imported',
       startFailed: 'Could not start the task',
+      taskMoved: 'Moved to project: {project}',
       createFailed: 'Could not create',
       linkFailed: 'Could not link',
       updateFailed: 'Could not update',
@@ -951,6 +959,96 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function EditTaskDialog(props) {
+      const t = translate;
+      const task = props.task;
+      const projects = props.projects || [];
+      const [title, setTitle] = React.useState(task.title || '');
+      const [goal, setGoal] = React.useState(task.goal || '');
+      const [acceptance, setAcceptance] = React.useState(task.acceptance || '');
+      const [projectId, setProjectId] = React.useState(task.projectId || 'inbox');
+      const [busy, setBusy] = React.useState(false);
+      const [error, setError] = React.useState(null);
+
+      async function submit() {
+        if (busy) return;
+        if (!title.trim()) {
+          setError(new Error(t('taskTitleRequired')));
+          return;
+        }
+        setBusy(true);
+        setError(null);
+        try {
+          const result = await coreCall('updateTask', {
+            taskId: task.id,
+            title: title.trim(),
+            goal: goal.trim(),
+            acceptance: acceptance.trim(),
+            projectId: projectId || 'inbox',
+          });
+          props.onSaved(result);
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      return h(CoreDialog, {
+        title: t('editTask'),
+        onClose: props.onClose,
+        Portal: props.Portal,
+        footer: [
+          h('button', { type: 'button', className: 'tb-btn', key: 'cancel', onClick: props.onClose }, t('cancel')),
+          h('button', {
+            type: 'button',
+            className: 'tb-btn tb-btn-primary',
+            key: 'save',
+            disabled: busy,
+            onClick: function () { void submit(); },
+          }, t('save')),
+        ],
+      },
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('taskTitle')),
+          h('input', {
+            className: 'tb-input',
+            value: title,
+            maxLength: 200,
+            autoFocus: true,
+            onChange: function (event) { setTitle(event.target.value); },
+          })
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('taskGoal')),
+          h('textarea', {
+            className: 'tb-textarea',
+            value: goal,
+            onChange: function (event) { setGoal(event.target.value); },
+          })
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('taskAcceptance')),
+          h('textarea', {
+            className: 'tb-textarea',
+            value: acceptance,
+            onChange: function (event) { setAcceptance(event.target.value); },
+          })
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('project')),
+          h('select', {
+            className: 'tb-select',
+            value: projectId,
+            onChange: function (event) { setProjectId(event.target.value); },
+          }, projects.map(function (project) {
+            return h('option', { value: project.id, key: project.id }, project.name);
+          }))
+        ),
+        error ? h('div', { className: 'tb-error' }, String(error.message || error)) : null
+      );
+    }
+
     function TaskBoardIcon() {
       return h('svg', {
         viewBox: '0 0 16 16',
@@ -1065,6 +1163,9 @@ window.__ModuleLoader__.load({
           tasks: visibleTasks.filter(function (task) { return task.lifecycle === lifecycle; }),
         };
       });
+      const editingTask = dialog?.type === 'editTask'
+        ? tasks.find(function (task) { return task.id === dialog.taskId; }) || null
+        : null;
       const counts = snapshot?.counts?.byLifecycle || { planned: 0, active: 0, review: 0, done: 0, cancelled: 0 };
 
       if (!snapshot && loading) {
@@ -1149,7 +1250,12 @@ window.__ModuleLoader__.load({
                     : null,
                   primary
                     ? h('button', { type: 'button', className: 'tb-btn', onClick: function () { openSession(task); } }, t('openSession'))
-                    : null
+                    : null,
+                  h('button', {
+                    type: 'button',
+                    className: 'tb-btn',
+                    onClick: function () { setDialog({ type: 'editTask', taskId: task.id }); },
+                  }, t('edit'))
                 )
               );
             }), column.tasks.length === 0
@@ -1182,6 +1288,22 @@ window.__ModuleLoader__.load({
               await load(false);
               if (result.startError) showNotice(result.startError);
               if (result.sessionId) openSession({ ...result.task, primarySessionId: result.sessionId });
+            },
+          })
+          : null,
+        dialog?.type === 'editTask' && editingTask
+          ? h(EditTaskDialog, {
+            Portal,
+            task: editingTask,
+            projects,
+            onClose: function () { setDialog(null); },
+            onSaved: async function (result) {
+              const previous = editingTask;
+              setDialog(null);
+              await load(false);
+              if (previous && result?.task && previous.projectId !== result.task.projectId) {
+                showNotice(t('taskMoved', { project: result.task.projectName || result.task.projectId }));
+              }
             },
           })
           : null,

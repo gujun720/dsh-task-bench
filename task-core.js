@@ -1022,9 +1022,19 @@ export class TaskCore {
       dueAt: payload.dueAt !== undefined ? (Number.isFinite(payload.dueAt) ? payload.dueAt : null) : task.due_at,
       lifecycle: payload.lifecycle !== undefined ? payload.lifecycle : task.lifecycle,
       reviewState: payload.reviewState !== undefined ? payload.reviewState : task.review_state,
+      projectId: task.project_id,
     };
     if (!next.title) throw new TaskCoreError('invalid_request', 'Task title is required');
     if (!TASK_LIFECYCLES.has(next.lifecycle)) throw new TaskCoreError('invalid_request', 'Unknown task lifecycle');
+    if (payload.projectId !== undefined) {
+      const requestedProjectId = clampText(payload.projectId, 80);
+      if (!requestedProjectId) throw new TaskCoreError('invalid_request', 'Project is required');
+      if (requestedProjectId !== task.project_id && this.getProjectRow(requestedProjectId) === null) {
+        throw new TaskCoreError('project_not_found', 'Project was not found');
+      }
+      next.projectId = requestedProjectId;
+    }
+    const projectChanged = next.projectId !== task.project_id;
 
     const completing = next.lifecycle === 'done' && task.lifecycle !== 'done';
     const reopening = next.lifecycle !== 'done' && task.lifecycle === 'done';
@@ -1034,10 +1044,11 @@ export class TaskCore {
     this.tx(() => {
       this.db.prepare(`
         UPDATE tasks SET
-          title = ?, goal = ?, acceptance = ?, phase = ?, priority = ?, due_at = ?,
+          project_id = ?, title = ?, goal = ?, acceptance = ?, phase = ?, priority = ?, due_at = ?,
           lifecycle = ?, review_state = ?, completed_by = ?, completed_at = ?, updated_at = ?
         WHERE id = ?
       `).run(
+        next.projectId,
         next.title,
         next.goal,
         next.acceptance,
@@ -1051,10 +1062,22 @@ export class TaskCore {
         now,
         taskId,
       );
-      this.recordTaskEvent(taskId, task.project_id, completing ? 'completed' : reopening ? 'reopened' : 'updated', 'user', {
+      if (projectChanged) {
+        this.db.prepare(`
+          UPDATE sessions SET project_id = ?
+          WHERE id IN (SELECT session_id FROM task_sessions WHERE task_id = ?)
+        `).run(next.projectId, taskId);
+      }
+      const eventType = completing ? 'completed' : reopening ? 'reopened' : projectChanged ? 'moved' : 'updated';
+      const eventPayload = {
         from: task.lifecycle,
         to: next.lifecycle,
-      }, now);
+      };
+      if (projectChanged) {
+        eventPayload.fromProjectId = task.project_id;
+        eventPayload.toProjectId = next.projectId;
+      }
+      this.recordTaskEvent(taskId, next.projectId, eventType, 'user', eventPayload, now);
     });
 
     return { task: this.taskViewForId(taskId) };
