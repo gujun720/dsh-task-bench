@@ -1,4 +1,4 @@
-# Task Bench
+# Task Bench and Task Board
 
 A single DSH panel with three views:
 
@@ -8,6 +8,28 @@ A single DSH panel with three views:
 
 Every card shows the workspace name (from the workspace registry, falling back to the directory name) and the source channel parsed from the session title. The sidebar badge counts pending items.
 
+## Task Board
+
+**Task Board** is the Task Core view grouped by task lifecycle:
+
+`Planned / In progress / In review / Done`.
+
+- `Planned` — a task exists but has no session.
+- New tasks can be saved as planned, or created and started in one step.
+- A task can link multiple sessions; sessions are attached to the task, not the other way
+  around.
+- The session header (or the new-session area for a blank session) shows a `Project · Task`
+  chip for creating or linking a task and for opening the board.
+- New sessions are assigned to the project inferred from their workspace, but do not create
+  a task automatically.
+- The first start imports historical sessions from metadata only: one task per root
+  session, subagents attached to the parent, empty sessions skipped. It does not call an
+  LLM.
+- Task Bench's button is now `+ New session`; task creation lives in Task Board.
+
+Automatic memory extraction, project knowledge, session brief injection, and the
+cancelled/archived views are later phases.
+
 ## Behaviour
 
 - Pending state polls `session/state` every 2 seconds; completion output is read once per session and cached by last activity.
@@ -15,7 +37,7 @@ Every card shows the workspace name (from the workspace registry, falling back t
 - Six cards by default; scrolling to the bottom loads six more. The All view uses the same pagination.
 - `Stop` cancels the current turn; `Open` / `Answer` navigates to the session.
 - Desktop: Pending on the left, Running on the right, both columns equal height. Narrow screens: Pending first, then Running; an empty pending section collapses to one compact line.
-- `+ New task` opens a blank session in the current/recent workspace.
+- `+ New session` opens a blank session in the current/recent workspace.
 
 ## Boundaries
 

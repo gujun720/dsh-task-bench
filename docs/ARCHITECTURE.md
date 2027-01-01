@@ -1,12 +1,13 @@
 # Architecture
 
-`dsh-task-bench` is a DSH **bundle** with an empty Host half and one browser module.
+`dsh-task-bench` is a DSH **bundle** with one Host plugin (Task Core) and one browser module.
 
 ```text
 package.json          dsh.bundle.patch + dsh.client (platform: web, immediately)
 cordis.patch.yml      inserts the `workbench` row
-index.js              Host half: `export function apply() {}`
-client.js             Browser module: window.__ModuleLoader__.load({ id, factory })
+index.js              Host half: Task Core routes + SQLite ledger
+task-core.js          Task Core store, metadata import, and session links
+client.js             Browser module: Task Bench + Task Board
 locale/*.json         Plugin Manager title/description/detail metadata
 icon.svg              Plugin icon
 ```
@@ -42,12 +43,18 @@ In the `inject` list the Cordis service keys use the `:` separator (`remote:sess
 
 ## UI registration
 
-The panel occupies two slots:
+Task Bench occupies two slots:
 
 - `main` with `key: 'workbench'` — the full page.
 - `sidebar.panellist` with `id: 'workbench'` — the sidebar entry and pending-count badge.
 
 Selecting the sidebar entry is handled by the layout because the ids match. The plugin also selects the panel once after its `main` registration, so a fresh page lands on Task Bench.
+
+Task Board occupies:
+
+- `main` with `key: 'task-board'` — the project/task board.
+- `sidebar.panellist` with `id: 'task-board'`.
+- `conversation.session.header.actions` and `conversation.hero.options` — the `Project · Task` chip for a linked or blank session.
 
 ## Data flow
 
@@ -58,6 +65,41 @@ Selecting the sidebar entry is handled by the layout because the ids match. The 
 5. `session/wait` is used lazily to read the last assistant message for visible completion cards.
 
 No session events are appended by the plugin.
+
+## Task Core
+
+The Host half is a SQLite ledger under `$DSH_HOME/task-core/task-core.sqlite`:
+
+- `projects`, `project_workspaces`, `tasks`, `task_sessions`, `sessions`, `task_events`, and `meta`.
+- Projects are logical; `project_workspaces` maps them to DSH workspaces. `sessions.project_id` is the session's current project.
+- `task_sessions` gives each session at most one primary task; a task can have many sessions.
+- The database holds task metadata, not session transcripts.
+
+`task-core.js` opens the database, migrates the schema by `user_version`, and performs a
+metadata-only import on first activation:
+
+1. Read session headers and revisions from `sessionPersistence.list()`.
+2. Read titles through `sessionQuery.readTitleSnapshots()`.
+3. Read each root session's events once to find its first human message, last turn,
+   assistant presence, and open todo list. Subagent sessions are not scanned for tasks.
+4. Seed one project per workspace with sessions; sessions outside a workspace go to `Inbox`.
+5. Create one imported task per root session with human content; attach subagents to their
+   parent's task. Empty sessions are skipped.
+6. Mark historical tasks `done` when the last turn completed, an assistant message follows
+   the last human message, and no todo item remains open; otherwise `active`. Imported
+   tasks carry `review_state = unreviewed`.
+
+The import records `initial_import_done`, so later sessions are indexed but do not
+automatically create tasks. The current phase does not call an LLM.
+
+The Host registers authenticated `POST` routes at `/task-core/<method>` and
+`/app/task-core/<method>`. The browser calls `snapshot`, `sessionInfo`, `createProject`,
+`createTask`, `updateTask`, `startTask`, `createTaskFromSession`, and `linkSession`.
+`startTask` uses `sessionController.create()` and links the resulting session before the
+client opens it.
+
+The initial import and group counts are phase-1 metadata; automatic memory extraction and
+session brief injection belong to the next phase. See [TASK_CORE.md](TASK_CORE.md).
 
 ## Unread state
 
@@ -77,6 +119,8 @@ Unread is intentionally client-side:
 
 Limitations: the state is per browser profile, not cross-device; completions that happen while the page is closed are not recorded; the timestamp is detection time, not `turn/end` time.
 
-## Why no Host service
+## Why unread is still client-side
 
-The panel only reads existing Remote APIs and Client services. Adding a Host service for unread would make the state cross-device but requires a storage schema, a Remote namespace, and merge/conflict rules. That is a deliberate next step, not part of 0.2.x.
+Task Core is a Host service, but unread state remains client-side. Moving unread to the Host
+would add a per-user read model and merge/conflict rules; it is a deliberate next step, not
+part of this phase.

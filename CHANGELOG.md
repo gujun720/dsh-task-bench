@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+
+- Add **Task Core**: a Host-side SQLite ledger for projects, tasks, and session links.
+- Add **Task Board** with `待开始 / 进行中 / 待验收 / 已完结` columns, project/task creation, start, complete and reopen.
+- Add metadata-only history import: root sessions become imported tasks, subagents attach to their parent task, empty sessions are skipped, and projects seed from DSH workspaces. No LLM is used in this phase.
+- Add a `项目 · 任务` chip to the session header and blank-session hero for creating or linking a task.
+- `+ New task` in Task Bench is now `+ New session`; Task Board owns task creation.
+- Attribute the task completion/reopen actions to the user; imported completion remains `system` and `unreviewed`.
+- Add `docs/TASK_CORE.md` and update architecture, detail docs, and README.
+
+This release is Phase 1: automatic memory extraction, project knowledge, and session brief injection are not included yet.
+
 ## 0.4.0
 
 - Support DeepSeek Harness 0.4: migrate Cordis client service keys to the `:` separator (`remote:session`, `uiSession:sessionStatus`) and declare the required `uiSession:sessionStatus` injection for 0.3+. Requires DSH `>= 0.4.0-rc.2`.

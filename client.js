@@ -9,6 +9,54 @@ window.__ModuleLoader__.load({
     const CHANNEL_RE = /^(飞书|微信|钉钉|企业微信|企微|QQ|Slack|Telegram|Discord|WhatsApp|iMessage|Matrix)\s*·\s*/;
     const UNREAD_KEY = 'dsh-task-bench.unread.v1';
     const LEGACY_UNREAD_KEY = 'dsh-workbench.unread.v1';
+    const TASK_BOARD_PANEL = 'task-board';
+    const TASK_CORE_CHANNEL = '/task-core';
+    const TASK_BOARD_LIFECYCLES = ['planned', 'active', 'review', 'done'];
+    let taskBoardRuntime = null;
+
+    async function coreCall(method, payload) {
+      const origin = globalThis.location && typeof globalThis.location.origin === 'string'
+        ? globalThis.location.origin
+        : '';
+      const response = await globalThis.fetch(`${origin}${TASK_CORE_CHANNEL}/${method}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload || {}),
+      });
+      let body = null;
+      try {
+        body = await response.json();
+      } catch {
+        body = null;
+      }
+      if (!response.ok) {
+        const error = new Error(body?.error?.message || `Task Core HTTP ${response.status}`);
+        if (body?.error?.code) error.code = body.error.code;
+        throw error;
+      }
+      if (!body || body.ok !== true) {
+        const error = new Error(body?.error?.message || 'Task Core request failed');
+        if (body?.error?.code) error.code = body.error.code;
+        throw error;
+      }
+      return body.value;
+    }
+
+    function lifecycleLabel(t, lifecycle) {
+      switch (lifecycle) {
+        case 'planned': return t('lifecyclePlanned');
+        case 'active': return t('lifecycleActive');
+        case 'review': return t('lifecycleReview');
+        case 'done': return t('lifecycleDone');
+        case 'cancelled': return t('lifecycleCancelled');
+        default: return lifecycle || '';
+      }
+    }
+
+    function sessionCountLabel(t, count) {
+      return count === 1 ? t('taskSessionCountOne') : t('taskSessionCount', { n: count || 0 });
+    }
 
     const EMPTY = Object.freeze({
       phase: 'loading',
@@ -25,8 +73,8 @@ window.__ModuleLoader__.load({
     const zh = {
       panel: '任务中心',
       title: '任务中心',
-      newTask: '新任务',
-      newTaskFailed: '新建任务失败',
+      newTask: '新会话',
+      newTaskFailed: '新建会话失败',
       subtitle: '{running} 个进行中 · {pending} 个待处理 · {unread} 个未读完成',
       running: '进行中',
       pending: '待处理',
@@ -72,13 +120,66 @@ window.__ModuleLoader__.load({
       pendingFoot: '打开会话后作答',
       sourceWeb: 'Web',
       ungrouped: '未分组',
+      taskBoard: '任务板',
+      taskBoardSubtitle: '{total} 个任务 · {planned} 待开始 · {active} 进行中 · {review} 待验收 · {done} 已完结',
+      newProject: '新建项目',
+      newBoardTask: '新建任务',
+      allProjects: '全部项目',
+      project: '项目',
+      projectName: '项目名称',
+      projectObjective: '目标',
+      projectBackground: '背景信息',
+      defaultWorkspace: '默认工作区',
+      noWorkspace: '不绑定工作区',
+      create: '创建',
+      cancel: '取消',
+      close: '关闭',
+      createProject: '创建项目',
+      createTask: '创建任务',
+      createAndStart: '创建并启动',
+      saveForLater: '保存为待开始',
+      taskTitle: '任务标题',
+      taskGoal: '任务目的',
+      taskAcceptance: '验收标准',
+      start: '开始',
+      openSession: '打开会话',
+      complete: '完成',
+      reopen: '重新打开',
+      taskBoardError: '任务板加载失败',
+      taskBoardImportedHint: '已导入 {n} 个历史任务',
+      startFailed: '启动任务失败',
+      createFailed: '创建失败',
+      linkFailed: '关联失败',
+      updateFailed: '操作失败',
+      openFailed: '打开会话失败',
+      taskUnassigned: '未归属',
+      linkExistingTask: '关联已有任务',
+      openTaskBoard: '打开任务板',
+      sessionTask: '会话归属',
+      currentProject: '当前项目',
+      currentTask: '当前任务',
+      subagentTaskNote: '子 Agent 会话继承父会话的任务',
+      noLinkableTasks: '暂无可关联的任务',
+      loadingTasks: '正在读取任务…',
+      noTasks: '暂无任务',
+      noTasksForProject: '这个项目还没有任务',
+      taskSessionCount: '{n} 个会话',
+      taskSessionCountOne: '1 个会话',
+      taskChip: '任务归属',
+      taskTitleRequired: '请填写任务标题',
+      projectNameRequired: '请填写项目名称',
+      lifecyclePlanned: '待开始',
+      lifecycleActive: '进行中',
+      lifecycleReview: '待验收',
+      lifecycleDone: '已完结',
+      lifecycleCancelled: '已取消',
     };
 
     const en = {
       panel: 'Task Bench',
       title: 'Task Bench',
-      newTask: 'New task',
-      newTaskFailed: 'Could not start a new task',
+      newTask: 'New session',
+      newTaskFailed: 'Could not start a new session',
       subtitle: '{running} running · {pending} pending · {unread} unread',
       running: 'Running',
       pending: 'Pending',
@@ -124,6 +225,59 @@ window.__ModuleLoader__.load({
       pendingFoot: 'Open the session to answer',
       sourceWeb: 'Web',
       ungrouped: 'Ungrouped',
+      taskBoard: 'Task Board',
+      taskBoardSubtitle: '{total} tasks · {planned} planned · {active} in progress · {review} in review · {done} done',
+      newProject: 'New project',
+      newBoardTask: 'New task',
+      allProjects: 'All projects',
+      project: 'Project',
+      projectName: 'Project name',
+      projectObjective: 'Objective',
+      projectBackground: 'Background',
+      defaultWorkspace: 'Default workspace',
+      noWorkspace: 'No default workspace',
+      create: 'Create',
+      cancel: 'Cancel',
+      close: 'Close',
+      createProject: 'Create project',
+      createTask: 'Create task',
+      createAndStart: 'Create and start',
+      saveForLater: 'Save as planned',
+      taskTitle: 'Task title',
+      taskGoal: 'Goal',
+      taskAcceptance: 'Acceptance',
+      start: 'Start',
+      openSession: 'Open session',
+      complete: 'Complete',
+      reopen: 'Reopen',
+      taskBoardError: 'Could not load Task Board',
+      taskBoardImportedHint: '{n} historical tasks imported',
+      startFailed: 'Could not start the task',
+      createFailed: 'Could not create',
+      linkFailed: 'Could not link',
+      updateFailed: 'Could not update',
+      openFailed: 'Could not open the session',
+      taskUnassigned: 'Unassigned',
+      linkExistingTask: 'Link an existing task',
+      openTaskBoard: 'Open Task Board',
+      sessionTask: 'Session assignment',
+      currentProject: 'Current project',
+      currentTask: 'Current task',
+      subagentTaskNote: 'Subagent sessions inherit their parent task',
+      noLinkableTasks: 'No tasks to link',
+      loadingTasks: 'Reading tasks…',
+      noTasks: 'No tasks',
+      noTasksForProject: 'This project has no tasks yet',
+      taskSessionCount: '{n} sessions',
+      taskSessionCountOne: '1 session',
+      taskChip: 'Task assignment',
+      taskTitleRequired: 'Task title is required',
+      projectNameRequired: 'Project name is required',
+      lifecyclePlanned: 'Planned',
+      lifecycleActive: 'In progress',
+      lifecycleReview: 'In review',
+      lifecycleDone: 'Done',
+      lifecycleCancelled: 'Cancelled',
     };
 
     let workbenchStore = null;
@@ -369,6 +523,672 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function CoreDialog(props) {
+      const t = translate;
+      const Portal = props.Portal;
+      React.useEffect(function () {
+        function onKey(event) {
+          if (event.key === 'Escape' && typeof props.onClose === 'function') props.onClose();
+        }
+        window.addEventListener('keydown', onKey);
+        return function () { window.removeEventListener('keydown', onKey); };
+      }, [props.onClose]);
+
+      const dialog = h('div', {
+        className: 'tb-backdrop',
+        onMouseDown: function (event) {
+          if (event.target === event.currentTarget && typeof props.onClose === 'function') props.onClose();
+        },
+      },
+        h('div', {
+          className: 'tb-dialog',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-label': props.title,
+          tabIndex: -1,
+          onMouseDown: function (event) { event.stopPropagation(); },
+        },
+          h('div', { className: 'tb-dialog-head' },
+            h('h2', { className: 'tb-dialog-title' }, props.title),
+            h('button', {
+              type: 'button',
+              className: 'tb-iconbtn',
+              'aria-label': t('close'),
+              onClick: props.onClose,
+            }, '×')
+          ),
+          h('div', { className: 'tb-dialog-body' }, props.children),
+          props.footer ? h('div', { className: 'tb-dialog-foot' }, props.footer) : null
+        )
+      );
+      return Portal ? h(Portal, null, dialog) : dialog;
+    }
+
+    function TaskChipDialog(props) {
+      const t = translate;
+      const info = props.info;
+      const project = info?.project ?? null;
+      const task = info?.task ?? null;
+      const tasks = props.snapshot?.tasks ?? [];
+      const projectId = project?.id ?? null;
+      const linkable = tasks.filter(function (item) {
+        return item.id !== task?.id
+          && (!projectId || item.projectId === projectId)
+          && item.lifecycle !== 'done'
+          && item.lifecycle !== 'cancelled';
+      });
+      const isSubagent = !!info?.session?.isSubagent;
+
+      const children = [];
+      children.push(h('div', { className: 'tb-field' },
+        h('span', { className: 'tb-label' }, t('currentProject')),
+        h('div', { className: 'tb-note' }, project?.name || t('taskUnassigned'))
+      ));
+      if (task) {
+        children.push(h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('currentTask')),
+          h('div', { className: 'tb-note' }, task.title)
+        ));
+        children.push(h('div', { className: 'tb-field' },
+          h('button', { type: 'button', className: 'tb-btn', onClick: props.onOpenBoard }, t('openTaskBoard'))
+        ));
+      } else if (isSubagent) {
+        children.push(h('div', { className: 'tb-note' }, t('subagentTaskNote')));
+      } else {
+        children.push(h('div', { className: 'tb-field' },
+          h('button', {
+            type: 'button',
+            className: 'tb-btn tb-btn-primary',
+            disabled: props.busy,
+            onClick: props.onCreate,
+          }, t('createTask'))
+        ));
+        children.push(h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('linkExistingTask'))
+        ));
+        if (props.loadingSnapshot) {
+          children.push(h('div', { className: 'tb-note' }, t('loadingTasks')));
+        } else if (linkable.length === 0) {
+          children.push(h('div', { className: 'tb-note' }, t('noLinkableTasks')));
+        } else {
+          children.push(h('div', { className: 'tb-linklist' }, linkable.slice(0, 30).map(function (item) {
+            return h('button', {
+              type: 'button',
+              className: 'tb-linkitem',
+              key: item.id,
+              disabled: props.busy,
+              onClick: function () { props.onLink(item.id); },
+            },
+              h('span', { className: 'tb-linkitem-main' },
+                h('span', { className: 'tb-linkitem-title', title: item.title }, item.title),
+                h('span', { className: 'tb-linkitem-meta' },
+                  h('span', null, lifecycleLabel(t, item.lifecycle)),
+                  h('span', null, sessionCountLabel(t, item.sessionCount || 0))
+                )
+              )
+            );
+          })));
+        }
+      }
+      if (props.error) children.push(h('div', { className: 'tb-error' }, String(props.error.message || props.error)));
+
+      return h(CoreDialog, {
+        title: t('sessionTask'),
+        onClose: props.onClose,
+        Portal: props.Portal,
+        footer: h('button', { type: 'button', className: 'tb-btn', onClick: props.onClose }, t('close')),
+      }, children);
+    }
+
+    function TaskChip(props) {
+      const sessionId = props.sessionId;
+      const [info, setInfo] = React.useState(null);
+      const [open, setOpen] = React.useState(false);
+      const [snapshot, setSnapshot] = React.useState(null);
+      const [loadingSnapshot, setLoadingSnapshot] = React.useState(false);
+      const [busy, setBusy] = React.useState(false);
+      const [error, setError] = React.useState(null);
+      const Portal = typeof props.useDocumentPortal === 'function' ? props.useDocumentPortal() : null;
+
+      const refreshInfo = React.useCallback(function () {
+        if (!sessionId) return Promise.resolve();
+        return coreCall('sessionInfo', { sessionId }).then(function (value) {
+          setInfo(value);
+          setError(null);
+        }).catch(function (err) {
+          setError(err);
+        });
+      }, [sessionId]);
+
+      React.useEffect(function () {
+        if (!sessionId) {
+          setInfo(null);
+          return undefined;
+        }
+        let cancelled = false;
+        function load() {
+          coreCall('sessionInfo', { sessionId }).then(function (value) {
+            if (cancelled) return;
+            setInfo(value);
+            setError(null);
+          }).catch(function (err) {
+            if (!cancelled) setError(err);
+          });
+        }
+        load();
+        const timer = window.setInterval(load, 20000);
+        return function () {
+          cancelled = true;
+          window.clearInterval(timer);
+        };
+      }, [sessionId]);
+
+      function openDialog() {
+        setOpen(true);
+        setError(null);
+        setLoadingSnapshot(true);
+        coreCall('snapshot', { refresh: false }).then(function (value) {
+          setSnapshot(value);
+          setLoadingSnapshot(false);
+        }).catch(function (err) {
+          setError(err);
+          setLoadingSnapshot(false);
+        });
+      }
+
+      async function createTask() {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+          await coreCall('createTaskFromSession', { sessionId, projectId: info?.project?.id });
+          await refreshInfo();
+          setOpen(false);
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function linkTask(taskId) {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+          await coreCall('linkSession', { sessionId, taskId });
+          await refreshInfo();
+          setOpen(false);
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      if (!sessionId || !info) return null;
+      const project = info.project;
+      const task = info.task;
+      const label = task
+        ? `${project?.name ? `${project.name} · ` : ''}${task.title}`
+        : `${project?.name ? `${project.name} · ` : ''}${translate('taskUnassigned')}`;
+
+      return h(React.Fragment, null,
+        h('style', null, TASK_CHIP_CSS),
+        h('button', {
+          type: 'button',
+          className: 'tb-chipbtn',
+          title: label,
+          onClick: openDialog,
+        },
+          h('span', { className: 'tb-chip-dot', 'aria-hidden': 'true' }),
+          h('span', { className: 'tb-chipbtn-text' }, label)
+        ),
+        open ? h(TaskChipDialog, {
+          info,
+          snapshot,
+          loadingSnapshot,
+          busy,
+          error,
+          Portal,
+          onClose: function () { setOpen(false); setError(null); },
+          onCreate: createTask,
+          onLink: linkTask,
+          onOpenBoard: function () {
+            setOpen(false);
+            if (taskBoardRuntime?.openTaskBoard) taskBoardRuntime.openTaskBoard();
+          },
+        }) : null
+      );
+    }
+
+    function NewProjectDialog(props) {
+      const t = translate;
+      const [name, setName] = React.useState('');
+      const [objective, setObjective] = React.useState('');
+      const [background, setBackground] = React.useState('');
+      const [workspaceId, setWorkspaceId] = React.useState('');
+      const [busy, setBusy] = React.useState(false);
+      const [error, setError] = React.useState(null);
+      const workspaces = props.workspaces || [];
+
+      async function submit() {
+        if (busy) return;
+        if (!name.trim()) {
+          setError(new Error(t('projectNameRequired')));
+          return;
+        }
+        setBusy(true);
+        setError(null);
+        try {
+          const project = await coreCall('createProject', {
+            name: name.trim(),
+            objective: objective.trim(),
+            background: background.trim(),
+            workspaceId: workspaceId || null,
+          });
+          props.onCreated(project);
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      return h(CoreDialog, {
+        title: t('newProject'),
+        onClose: props.onClose,
+        Portal: props.Portal,
+        footer: [
+          h('button', { type: 'button', className: 'tb-btn', key: 'cancel', onClick: props.onClose }, t('cancel')),
+          h('button', { type: 'button', className: 'tb-btn tb-btn-primary', key: 'create', disabled: busy, onClick: submit }, t('createProject')),
+        ],
+      },
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('projectName')),
+          h('input', {
+            className: 'tb-input',
+            value: name,
+            maxLength: 200,
+            autoFocus: true,
+            onChange: function (event) { setName(event.target.value); },
+          })
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('projectObjective')),
+          h('textarea', {
+            className: 'tb-textarea',
+            value: objective,
+            onChange: function (event) { setObjective(event.target.value); },
+          })
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('projectBackground')),
+          h('textarea', {
+            className: 'tb-textarea',
+            value: background,
+            onChange: function (event) { setBackground(event.target.value); },
+          })
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('defaultWorkspace')),
+          h('select', {
+            className: 'tb-select',
+            value: workspaceId,
+            onChange: function (event) { setWorkspaceId(event.target.value); },
+          },
+            h('option', { value: '' }, t('noWorkspace')),
+            workspaces.map(function (workspace) {
+              return h('option', { value: workspace.workspaceId, key: workspace.workspaceId }, workspace.title || workspace.path || workspace.workspaceId);
+            })
+          )
+        ),
+        error ? h('div', { className: 'tb-error' }, String(error.message || error)) : null
+      );
+    }
+
+    function NewTaskDialog(props) {
+      const t = translate;
+      const projects = props.projects || [];
+      const workspaces = props.workspaces || [];
+      const [title, setTitle] = React.useState('');
+      const [goal, setGoal] = React.useState('');
+      const [acceptance, setAcceptance] = React.useState('');
+      const [projectId, setProjectId] = React.useState(props.defaultProjectId || projects[0]?.id || 'inbox');
+      const [workspaceId, setWorkspaceId] = React.useState(props.defaultWorkspaceId || '');
+      const [busy, setBusy] = React.useState(false);
+      const [error, setError] = React.useState(null);
+
+      async function submit(startNow) {
+        if (busy) return;
+        if (!title.trim()) {
+          setError(new Error(t('taskTitleRequired')));
+          return;
+        }
+        setBusy(true);
+        setError(null);
+        try {
+          const result = await coreCall('createTask', {
+            title: title.trim(),
+            goal: goal.trim(),
+            acceptance: acceptance.trim(),
+            projectId: projectId || 'inbox',
+            workspaceId: workspaceId || null,
+            startNow: !!startNow,
+          });
+          props.onCreated(result);
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      return h(CoreDialog, {
+        title: t('newBoardTask'),
+        onClose: props.onClose,
+        Portal: props.Portal,
+        footer: [
+          h('button', { type: 'button', className: 'tb-btn', key: 'cancel', onClick: props.onClose }, t('cancel')),
+          h('button', { type: 'button', className: 'tb-btn', key: 'planned', disabled: busy, onClick: function () { void submit(false); } }, t('saveForLater')),
+          h('button', { type: 'button', className: 'tb-btn tb-btn-primary', key: 'start', disabled: busy, onClick: function () { void submit(true); } }, t('createAndStart')),
+        ],
+      },
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('taskTitle')),
+          h('input', {
+            className: 'tb-input',
+            value: title,
+            maxLength: 200,
+            autoFocus: true,
+            onChange: function (event) { setTitle(event.target.value); },
+          })
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('taskGoal')),
+          h('textarea', {
+            className: 'tb-textarea',
+            value: goal,
+            onChange: function (event) { setGoal(event.target.value); },
+          })
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('taskAcceptance')),
+          h('textarea', {
+            className: 'tb-textarea',
+            value: acceptance,
+            onChange: function (event) { setAcceptance(event.target.value); },
+          })
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('project')),
+          h('select', {
+            className: 'tb-select',
+            value: projectId,
+            onChange: function (event) {
+              const nextProjectId = event.target.value;
+              setProjectId(nextProjectId);
+              const project = projects.find(function (item) { return item.id === nextProjectId; });
+              if (project?.defaultWorkspaceId) setWorkspaceId(project.defaultWorkspaceId);
+            },
+          }, projects.map(function (project) {
+            return h('option', { value: project.id, key: project.id }, project.name);
+          }))
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('defaultWorkspace')),
+          h('select', {
+            className: 'tb-select',
+            value: workspaceId,
+            onChange: function (event) { setWorkspaceId(event.target.value); },
+          },
+            workspaces.map(function (workspace) {
+              return h('option', { value: workspace.workspaceId, key: workspace.workspaceId }, workspace.title || workspace.path || workspace.workspaceId);
+            })
+          )
+        ),
+        error ? h('div', { className: 'tb-error' }, String(error.message || error)) : null
+      );
+    }
+
+    function TaskBoardIcon() {
+      return h('svg', {
+        viewBox: '0 0 16 16',
+        width: 16,
+        height: 16,
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.3,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': 'true',
+      },
+        h('rect', { x: 1.8, y: 2.2, width: 12.4, height: 11.6, rx: 2 }),
+        h('path', { d: 'M5.9 2.6v10.8M10.1 2.6v10.8' })
+      );
+    }
+
+    function TaskBoardPage(props) {
+      const t = props && typeof props.t === 'function' ? props.t : translate;
+      const [snapshot, setSnapshot] = React.useState(null);
+      const [loading, setLoading] = React.useState(true);
+      const [error, setError] = React.useState(null);
+      const [projectFilter, setProjectFilter] = React.useState('all');
+      const [dialog, setDialog] = React.useState(null);
+      const [notice, setNotice] = React.useState(null);
+      const noticeTimer = React.useRef(null);
+      const Portal = typeof props.useDocumentPortal === 'function' ? props.useDocumentPortal() : null;
+
+      const load = React.useCallback(function (refresh) {
+        return coreCall('snapshot', { refresh: !!refresh }).then(function (value) {
+          setSnapshot(value);
+          setError(null);
+          setLoading(false);
+        }).catch(function (err) {
+          setError(err);
+          setLoading(false);
+        });
+      }, []);
+
+      React.useEffect(function () {
+        void load(false);
+        const timer = window.setInterval(function () { void load(false); }, 15000);
+        return function () {
+          window.clearInterval(timer);
+          if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
+        };
+      }, [load]);
+
+      function showNotice(text) {
+        setNotice(text);
+        if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
+        noticeTimer.current = window.setTimeout(function () { setNotice(null); }, 3200);
+      }
+
+      function openSession(task) {
+        const sessionId = task.primarySessionId || task.sessions?.[0]?.id;
+        if (!sessionId || !taskBoardRuntime?.openSession) return;
+        try {
+          taskBoardRuntime.openSession(sessionId);
+        } catch (err) {
+          showNotice(t('openFailed'));
+        }
+      }
+
+      async function startTask(task) {
+        try {
+          const result = await coreCall('startTask', { taskId: task.id });
+          await load(false);
+          if (result.sessionId) openSession({ ...task, primarySessionId: result.sessionId });
+        } catch (err) {
+          showNotice(err.message || t('startFailed'));
+        }
+      }
+
+      async function updateTask(task, lifecycle) {
+        try {
+          await coreCall('updateTask', { taskId: task.id, lifecycle });
+          await load(false);
+        } catch (err) {
+          showNotice(err.message || t('updateFailed'));
+        }
+      }
+
+      function openNewTask() {
+        const projects = snapshot?.projects || [];
+        const defaultProjectId = projectFilter !== 'all'
+          ? projectFilter
+          : projects.find(function (project) { return project.id !== 'inbox'; })?.id
+            || projects[0]?.id
+            || 'inbox';
+        const project = projects.find(function (item) { return item.id === defaultProjectId; });
+        const defaultWorkspaceId = project?.defaultWorkspaceId || workspaces()[0]?.workspaceId || '';
+        setDialog({ type: 'task', projectId: defaultProjectId, workspaceId: defaultWorkspaceId });
+      }
+
+      function workspaces() {
+        try {
+          return taskBoardRuntime?.workspaces() || [];
+        } catch {
+          return [];
+        }
+      }
+
+      const projects = snapshot?.projects || [];
+      const tasks = snapshot?.tasks || [];
+      const visibleTasks = projectFilter === 'all'
+        ? tasks
+        : tasks.filter(function (task) { return task.projectId === projectFilter; });
+      const columns = TASK_BOARD_LIFECYCLES.map(function (lifecycle) {
+        return {
+          lifecycle,
+          tasks: visibleTasks.filter(function (task) { return task.lifecycle === lifecycle; }),
+        };
+      });
+      const counts = snapshot?.counts?.byLifecycle || { planned: 0, active: 0, review: 0, done: 0, cancelled: 0 };
+
+      if (!snapshot && loading) {
+        return h('div', { className: 'tb-root' },
+          h('style', null, TASK_BOARD_CSS),
+          h('div', { className: 'tb-loading' }, t('loading'))
+        );
+      }
+      if (!snapshot && error) {
+        return h('div', { className: 'tb-root' },
+          h('style', null, TASK_BOARD_CSS),
+          h('div', { className: 'tb-banner' }, String(error.message || error)),
+          h('button', { type: 'button', className: 'tb-btn', onClick: function () { setLoading(true); void load(true); } }, t('refresh'))
+        );
+      }
+
+      return h('div', { className: 'tb-root' },
+        h('style', null, TASK_BOARD_CSS),
+        h('div', { className: 'tb-head' },
+          h('div', null,
+            h('h1', { className: 'tb-h1' }, t('taskBoard')),
+            h('div', { className: 'tb-sub' }, t('taskBoardSubtitle', {
+              total: snapshot?.counts?.total ?? 0,
+              planned: counts.planned ?? 0,
+              active: counts.active ?? 0,
+              review: counts.review ?? 0,
+              done: counts.done ?? 0,
+            }))
+          ),
+          h('div', { className: 'tb-head-actions' },
+            h('button', { type: 'button', className: 'tb-btn', onClick: function () { setDialog({ type: 'project' }); } }, t('newProject')),
+            h('button', { type: 'button', className: 'tb-btn tb-btn-primary', onClick: openNewTask }, t('newBoardTask')),
+            h('button', { type: 'button', className: 'tb-btn', onClick: function () { void load(true); } }, t('refresh'))
+          )
+        ),
+        h('div', { className: 'tb-toolbar' },
+          h('select', {
+            className: 'tb-select',
+            value: projectFilter,
+            onChange: function (event) { setProjectFilter(event.target.value); },
+          },
+            h('option', { value: 'all' }, t('allProjects')),
+            projects.map(function (project) {
+              return h('option', { value: project.id, key: project.id }, project.name);
+            })
+          ),
+          snapshot?.bootstrap?.initialImportDone
+            ? h('span', { className: 'tb-toolbar-hint' }, t('taskBoardImportedHint', {
+              n: tasks.filter(function (task) { return task.source === 'import'; }).length,
+            }))
+            : null
+        ),
+        error ? h('div', { className: 'tb-banner' }, String(error.message || error)) : null,
+        h('div', { className: 'tb-columns' }, columns.map(function (column) {
+          return h('section', { className: 'tb-column', key: column.lifecycle },
+            h('div', { className: 'tb-column-head' },
+              h('h2', { className: 'tb-column-title' }, lifecycleLabel(t, column.lifecycle)),
+              h('span', { className: 'tb-column-count' }, String(column.tasks.length))
+            ),
+            h('div', { className: 'tb-cards' }, column.tasks.map(function (task) {
+              const primary = task.primarySessionId;
+              const needsStart = !primary && (task.lifecycle === 'planned' || task.lifecycle === 'active' || task.lifecycle === 'review');
+              return h('article', { className: 'tb-card', key: task.id },
+                h('div', { className: 'tb-card-top' },
+                  h('span', { className: 'tb-dot tb-dot-' + task.lifecycle, 'aria-hidden': 'true' }),
+                  h('h3', { className: 'tb-card-title', title: task.title }, task.title)
+                ),
+                task.goal ? h('p', { className: 'tb-goal' }, task.goal) : null,
+                h('div', { className: 'tb-meta' },
+                  h('span', { className: 'tb-chip', title: task.projectName || '' }, task.projectName || 'Inbox'),
+                  task.sessionCount > 0 ? h('span', { className: 'tb-session-count' }, sessionCountLabel(t, task.sessionCount)) : null
+                ),
+                h('div', { className: 'tb-card-foot' },
+                  needsStart
+                    ? h('button', { type: 'button', className: 'tb-btn tb-btn-primary', onClick: function () { void startTask(task); } }, t('start'))
+                    : null,
+                  task.lifecycle === 'active' || task.lifecycle === 'review'
+                    ? h('button', { type: 'button', className: 'tb-btn', onClick: function () { void updateTask(task, 'done'); } }, t('complete'))
+                    : null,
+                  task.lifecycle === 'done'
+                    ? h('button', { type: 'button', className: 'tb-btn', onClick: function () { void updateTask(task, 'active'); } }, t('reopen'))
+                    : null,
+                  primary
+                    ? h('button', { type: 'button', className: 'tb-btn', onClick: function () { openSession(task); } }, t('openSession'))
+                    : null
+                )
+              );
+            }), column.tasks.length === 0
+              ? h('div', { className: 'tb-column-empty' }, t('noTasksForProject'))
+              : null)
+          );
+        })),
+        dialog?.type === 'project'
+          ? h(NewProjectDialog, {
+            Portal,
+            workspaces: workspaces(),
+            onClose: function () { setDialog(null); },
+            onCreated: async function (project) {
+              setDialog(null);
+              await load(false);
+              setProjectFilter(project.id);
+            },
+          })
+          : null,
+        dialog?.type === 'task'
+          ? h(NewTaskDialog, {
+            Portal,
+            projects,
+            workspaces: workspaces(),
+            defaultProjectId: dialog.projectId,
+            defaultWorkspaceId: dialog.workspaceId,
+            onClose: function () { setDialog(null); },
+            onCreated: async function (result) {
+              setDialog(null);
+              await load(false);
+              if (result.startError) showNotice(result.startError);
+              if (result.sessionId) openSession({ ...result.task, primarySessionId: result.sessionId });
+            },
+          })
+          : null,
+        notice ? h('div', { className: 'tb-toast', role: 'status' }, notice) : null
+      );
+    }
+
     function TaskBenchPage(props) {
       const snap = useStore(workbenchStore);
       const now = useNow();
@@ -584,6 +1404,95 @@ window.__ModuleLoader__.load({
       '.wb-head{flex-direction:row;align-items:flex-start;gap:10px}.wb-head-text{min-width:0}',
       '.wb-head-actions{justify-content:flex-end;flex:0 0 auto}.wb-head-actions .wb-btn{padding:6px 9px}',
       '.wb-recent .wb-hint{display:none}}',
+    ].join('');
+
+    const TASK_CORE_UI_CSS = [
+      '.tb-backdrop{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.38);display:flex;align-items:center;justify-content:center;padding:24px}',
+      '.tb-dialog{width:min(520px,100%);max-height:min(720px,calc(100vh - 48px));overflow:auto;background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-3));',
+      'color:var(--dsw-alias-label-primary);border:1px solid var(--dsw-alias-border-l2);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.28);padding:18px 20px 16px}',
+      '.tb-dialog *{box-sizing:border-box}',
+      '.tb-dialog-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}',
+      '.tb-dialog-title{font-size:16px;line-height:1.25;margin:0;flex:1;min-width:0;font-weight:650}',
+      '.tb-iconbtn{width:28px;height:28px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:18px;line-height:1;cursor:pointer;font-family:inherit}',
+      '.tb-iconbtn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+      '.tb-dialog-body{display:flex;flex-direction:column;gap:12px}',
+      '.tb-dialog-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}',
+      '.tb-field{display:flex;flex-direction:column;gap:5px;min-width:0}',
+      '.tb-label{font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-secondary)}',
+      '.tb-input,.tb-select,.tb-textarea{width:100%;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);',
+      'color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;padding:8px 10px;outline:none}',
+      '.tb-input:focus,.tb-select:focus,.tb-textarea:focus{border-color:var(--dsw-alias-brand-primary)}',
+      '.tb-textarea{min-height:84px;resize:vertical;line-height:1.5}',
+      '.tb-error{font-size:12px;color:var(--dsw-alias-state-error-primary);line-height:1.5;white-space:pre-wrap}',
+      '.tb-note{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.5}',
+      '.tb-linklist{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto;padding-right:2px}',
+      '.tb-linkitem{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;',
+      'background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:8px 10px;cursor:pointer;font:inherit;font-size:13px}',
+      '.tb-linkitem:hover{background:var(--dsw-alias-interactive-bg-hover);border-color:var(--dsw-alias-border-l3)}',
+      '.tb-linkitem-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}',
+      '.tb-linkitem-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.tb-linkitem-meta{font-size:11px;color:var(--dsw-alias-label-tertiary);display:flex;gap:8px;flex-wrap:wrap}',
+      '.tb-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);',
+      'color:var(--dsw-alias-label-primary);border-radius:8px;padding:6px 11px;font-size:12px;line-height:1.2;cursor:pointer;font-family:inherit;white-space:nowrap}',
+      '.tb-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.tb-btn:disabled{opacity:.55;cursor:default}',
+      '.tb-btn-primary{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground);font-weight:600}',
+      '.tb-btn-primary:hover{filter:brightness(.96)}',
+      '.tb-chipbtn{display:inline-flex;align-items:center;gap:5px;max-width:280px;min-width:0;padding:3px 8px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);',
+      'background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;line-height:1.3;cursor:pointer}',
+      '.tb-chipbtn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+      '.tb-chipbtn-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
+      '.tb-chip-dot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-success-primary);flex:0 0 auto}',
+    ].join('');
+
+    const TASK_CHIP_CSS = TASK_CORE_UI_CSS;
+
+    const TASK_BOARD_CSS = TASK_CORE_UI_CSS + [
+      '.tb-root{height:100%;overflow:auto;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);',
+      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;',
+      'font-size:14px;padding:calc(24px + var(--dsh-frame-top-clearance,0px)) 28px 90px;box-sizing:border-box}',
+      '.tb-root *{box-sizing:border-box}',
+      '.tb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px;flex-wrap:wrap}',
+      '.tb-h1{font-size:24px;line-height:1.15;letter-spacing:-.02em;margin:0}',
+      '.tb-sub{font-size:12.5px;color:var(--dsw-alias-label-secondary);margin-top:6px}',
+      '.tb-head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}',
+      '.tb-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}',
+      '.tb-toolbar .tb-select{width:auto;min-width:180px}',
+      '.tb-toolbar-hint{font-size:12px;color:var(--dsw-alias-label-tertiary)}',
+      '.tb-banner{margin-bottom:14px;padding:9px 12px;border-radius:10px;background:var(--dsw-alias-bg-layer-2);',
+      'border:1px solid var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary);font-size:12px}',
+      '.tb-columns{display:grid;grid-template-columns:repeat(4,minmax(232px,1fr));gap:14px;align-items:start;overflow-x:auto;padding-bottom:8px}',
+      '.tb-column{background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:14px;padding:11px;min-width:0;display:flex;flex-direction:column;gap:10px}',
+      '.tb-column-head{display:flex;align-items:center;gap:8px;min-height:24px;padding:1px 2px}',
+      '.tb-column-title{font-size:13px;font-weight:650;letter-spacing:-.01em;margin:0}',
+      '.tb-column-count{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--dsw-alias-bg-layer-1);',
+      'border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:650;display:grid;place-items:center;margin-left:auto}',
+      '.tb-cards{display:flex;flex-direction:column;gap:9px}',
+      '.tb-card{display:flex;flex-direction:column;gap:8px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:12px;padding:11px 12px;min-width:0}',
+      '.tb-card:hover{border-color:var(--dsw-alias-border-l3)}',
+      '.tb-card-top{display:flex;align-items:center;gap:7px;min-width:0}',
+      '.tb-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:var(--dsw-alias-label-tertiary)}',
+      '.tb-dot-active{background:var(--dsw-alias-state-success-primary)}',
+      '.tb-dot-review{background:var(--dsw-alias-state-business-primary)}',
+      '.tb-dot-done{background:var(--dsw-alias-label-tertiary)}',
+      '.tb-dot-planned{background:var(--dsw-alias-state-warn-primary)}',
+      '.tb-dot-cancelled{background:var(--dsw-alias-state-error-primary)}',
+      '.tb-card-title{font-size:13.5px;font-weight:650;line-height:1.35;margin:0;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.tb-goal{font-size:12px;line-height:1.45;color:var(--dsw-alias-label-secondary);margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}',
+      '.tb-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}',
+      '.tb-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);',
+      'border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-size:10.5px;white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}',
+      '.tb-session-count{font-size:10.5px;color:var(--dsw-alias-label-tertiary);white-space:nowrap}',
+      '.tb-card-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:26px}',
+      '.tb-card-foot .tb-btn{padding:5px 9px;font-size:11.5px}',
+      '.tb-column-empty{font-size:12px;color:var(--dsw-alias-label-tertiary);padding:10px 4px;line-height:1.5}',
+      '.tb-loading{padding:60px 0;text-align:center;color:var(--dsw-alias-label-tertiary);font-size:13px}',
+      '.tb-toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-3));',
+      'color:var(--dsw-alias-label-primary);padding:9px 14px;border-radius:10px;font-size:12.5px;z-index:90;border:1px solid var(--dsw-alias-border-l2);',
+      'box-shadow:0 10px 30px rgba(0,0,0,.18);max-width:min(90vw,520px);text-align:center}',
+      '@media (max-width:1100px){.tb-columns{grid-template-columns:repeat(4,minmax(220px,1fr))}}',
+      '@media (max-width:820px){.tb-root{padding:calc(20px + var(--dsh-frame-top-clearance,0px)) 16px 80px}.tb-head{gap:10px}',
+      '.tb-head-actions{justify-content:flex-end}.tb-toolbar .tb-select{min-width:150px}}',
     ].join('');
 
     function createMonitor(ctx) {
@@ -1056,6 +1965,35 @@ window.__ModuleLoader__.load({
         workbenchActions = monitor.actions;
         ctx.effect(function () { return monitor.start(); }, 'workbench: monitor');
 
+        taskBoardRuntime = {
+          openSession: async function (id) {
+            try {
+              const listSnap = ctx.sessions.list.getSnapshot();
+              if ((!listSnap || !listSnap.byId || !listSnap.byId[id]) && typeof ctx.sessions.refresh === 'function') {
+                await ctx.sessions.refresh();
+              }
+              ctx.uiWorkspace.openSession(id);
+            } catch (error) {
+              console.error('[workbench] open session failed', error);
+            }
+          },
+          openTaskBoard: function () {
+            try {
+              ctx.layout.selectPanel(TASK_BOARD_PANEL);
+            } catch (error) {
+              console.error('[workbench] task board panel selection failed', error);
+            }
+          },
+          workspaces: function () {
+            try {
+              const snapshot = ctx.workspaces.list.getSnapshot();
+              return (snapshot && snapshot.items) || [];
+            } catch {
+              return [];
+            }
+          },
+        };
+
         ctx.slots.inject('main', function () {
           const dispose = ctx.slots.register({
             name: 'main',
@@ -1077,6 +2015,13 @@ window.__ModuleLoader__.load({
           }
           return dispose;
         });
+        ctx.slots.inject('main', function () {
+          return ctx.slots.register({
+            name: 'main',
+            key: TASK_BOARD_PANEL,
+            locale: NS,
+          }, TaskBoardPage);
+        });
         ctx.slots.inject('sidebar.panellist', function () {
           return ctx.slots.register({
             name: 'sidebar.panellist',
@@ -1085,6 +2030,29 @@ window.__ModuleLoader__.load({
             label: function () { return translate('panel'); },
             locale: NS,
           }, TaskBenchIcon);
+        });
+        ctx.slots.inject('sidebar.panellist', function () {
+          return ctx.slots.register({
+            name: 'sidebar.panellist',
+            id: TASK_BOARD_PANEL,
+            order: 6,
+            label: function () { return translate('taskBoard'); },
+            locale: NS,
+          }, TaskBoardIcon);
+        });
+        ctx.slots.inject('conversation.session.header.actions', function () {
+          return ctx.slots.register({
+            name: 'conversation.session.header.actions',
+            id: 'task-core-link',
+            order: 20,
+          }, TaskChip);
+        });
+        ctx.slots.inject('conversation.hero.options', function () {
+          return ctx.slots.register({
+            name: 'conversation.hero.options',
+            id: 'task-core-link',
+            order: 20,
+          }, TaskChip);
         });
       },
     };
