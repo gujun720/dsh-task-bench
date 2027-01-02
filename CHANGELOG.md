@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0
+
+- Add **project status editing** (`active` / `paused` / `completed` / `archived`) to the project edit form, and show project status in the project header, Project details, and All projects cards. The Inbox project cannot be archived.
+- Add **archive / unarchive** actions in the project header and Project details. Archived projects and their tasks are hidden from the project list, All projects overview, and the Status board by default; a toolbar `Show archived` toggle reveals them, and an archived project can be unarchived.
+- Add **project deletion** (`deleteProject`) with a confirmation dialog. Tasks and sessions move to Inbox, task-level memory/events/jobs/session briefs follow their tasks, while project-level memory, task relations, workspace mappings, and project settings are removed. Inbox is protected from deletion.
+- Add `status` validation to `updateProject` and list project statuses in the docs.
+- Update README, architecture, detail pages, and `docs/TASK_CORE.md` for Phase 3.3.
+
 ## 0.9.0
 
 - Add **project editing** (`updateProject`): change name, objective, background, default workspace, and memory policy from the project header, Project details, or All projects cards. Project edits refresh related session briefs; workspace changes update `project_workspaces` and reject a workspace already mapped to another project.

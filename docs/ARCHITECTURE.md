@@ -75,7 +75,11 @@ project with objective, background, lifecycle counts, memory policy, automation 
 task previews. The project list stays visible in the overview and a `Back to project` button
 returns to the previous project. The project header, Project details, and All projects cards
 open `NewProjectDialog` in edit mode (`updateProject`), covering name, objective, background,
-default workspace, and memory policy. `TaskDetailDialog` also exposes the lifecycle actions
+default workspace, memory policy, and project status. The project header and Project details
+also have Archive / Unarchive actions, and Project details has a Delete action backed by a
+confirmation dialog. The toolbar's `Show archived` checkbox controls whether archived projects
+and their tasks are visible in the project list, overview, and Status board. `TaskDetailDialog`
+also exposes the lifecycle actions
 appropriate to the current state (Submit for review, Complete, Accept, Send back, Reopen) and
 a hint that agents can call `task_update` `submit_review` from a session. Except for
 `updateProject`, these views read the existing `snapshot`; the search term is not persisted.
@@ -126,7 +130,7 @@ extraction after import is handled separately by the Memory service.
 
 The Host registers authenticated `POST` routes at `/task-core/<method>` and
 `/app/task-core/<method>`. The browser calls `snapshot`, `sessionInfo`, `createProject`,
-`updateProject`, `createTask`, `updateTask`, `taskAction`, `startTask`, `createTaskFromSession`,
+`updateProject`, `deleteProject`, `createTask`, `updateTask`, `taskAction`, `startTask`, `createTaskFromSession`,
 `linkSession`, `unlinkSession`, `addTaskRelation`, `removeTaskRelation`, `syncAutomations`,
 the memory review methods, and `requestExtraction`.
 `startTask` uses `sessionController.create()` and links the resulting session before the
@@ -139,7 +143,13 @@ session from an active task returns it to planned. Moving a task updates linked 
 task-scoped memory, and drops relations to tasks outside the new project. `buildTaskBrief`
 includes relation lines, so the agent sees dependencies, parents, children, and related tasks.
 `updateProject` edits name/objective/background/default workspace/memory policy, updates the
-`project_workspaces` mapping, and notifies MemoryService so linked session briefs refresh.
+`project_workspaces` mapping, validates the project status, and notifies MemoryService so
+linked session briefs refresh. Project statuses are `active`, `paused`, `completed`, and
+`archived`; the Inbox project cannot be archived or deleted. Archived projects are hidden
+client-side unless `Show archived` is enabled, and archiving does not stop sessions or
+schedules. `deleteProject` moves the project's tasks and sessions to Inbox, migrates
+task-scoped memory/events/jobs/briefs, deletes project-scoped memory, task relations,
+workspace mappings, and settings, then removes the project row.
 
 ## Automation service
 

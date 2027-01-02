@@ -39,7 +39,9 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 
 - **四列**：`待开始 / 进行中 / 待验收 / 已完结`。待开始表示任务已创建但还没有主会话；进行中表示已有主会话在工作；待验收表示交付等待你确认；已完结表示已验收或已直接完成。
 - **新建项目 / 新建任务**：在任务和项目顶栏创建；新任务可以保存为待开始，也可以直接创建并启动 Session。
-- **项目编辑**：项目头部、项目详情和“全部项目”卡片都有编辑入口，可以修改项目名称、目标、背景、默认工作区和记忆策略；保存后项目视图和任务卡立即更新，并刷新相关会话的 Task Core Brief。
+- **项目编辑**：项目头部、项目详情和“全部项目”卡片都有编辑入口，可以修改项目名称、目标、背景、默认工作区、记忆策略和项目状态（进行中 / 已暂停 / 已完成 / 已归档）；保存后项目视图和任务卡立即更新，并刷新相关会话的 Task Core Brief。
+- **项目归档**：项目头部和项目详情提供“归档项目 / 取消归档”。已归档项目默认从项目列表、“全部项目”概览和状态视图隐藏，其任务也不出现在默认任务视图中；工具栏“显示已归档”可以查看并恢复。
+- **删除项目**：项目详情里可以删除项目。确认后任务和会话移到 Inbox，任务级记忆、事件、队列和 Brief 跟随任务迁移；项目级记忆、任务关系、工作区映射和项目设置会被删除，无法恢复。Inbox 不能删除或归档；DSH 定时任务本身不会被删除。
 - **编辑任务**：任务卡上的 `编辑` 可以修改标题、目标、验收标准、截止日期和所属项目；移动项目后，任务关联的 Session 也归入新项目。
 - **状态 / 项目视图**：顶栏可切换“状态”和“项目”。状态视图是原来的四列任务视图；项目视图左侧是项目列表，右侧是项目目标/背景、任务时间线、任务关系和自动化任务。
 - **搜索**：工具栏搜索框同时筛选任务和项目，匹配任务标题、目标、验收标准、会话标题和项目名称/目标/背景；状态和项目视图都会生效，并显示匹配数量。
@@ -59,7 +61,7 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 - **历史导入**：首次启动时扫描现有 Session，按根会话生成导入任务，并把子 Agent 会话挂到父任务；整个元数据导入不调用 LLM。
 - **执行中心用词**：执行中心的 `+ New task` 已改为 `+ New session`；创建 Task 的入口在任务和项目。
 
-当前是 Phase 3.2：在 Phase 3.1 的搜索、任务详情、项目详情和全部项目概览之上，补充了项目编辑、全部项目概览返回和任务详情验收操作。记忆搜索仍是轻量文本匹配；任务关系目前是列表编辑，没有图形化关系图；不支持跨项目关系；更细的项目 curator、记忆编辑/置顶、已取消和已归档视图尚未实现。修改项目默认工作区只影响之后新建任务/会话的默认工作区，不会迁移已有任务和会话。数据层和抽取规则见 [docs/TASK_CORE.md](docs/TASK_CORE.md)。
+当前是 Phase 3.3：在 Phase 3.2 的项目编辑、全部项目返回和任务详情验收操作之上，补充了项目状态编辑、归档/取消归档、显示已归档过滤和项目删除。记忆搜索仍是轻量文本匹配；任务关系目前是列表编辑，没有图形化关系图；不支持跨项目关系；更细的项目 curator、记忆编辑/置顶、任务的已取消/已归档视图尚未实现。修改项目默认工作区只影响之后新建任务/会话的默认工作区，不会迁移已有任务和会话；归档不停止已有会话或定时任务；删除项目不可恢复。数据层和抽取规则见 [docs/TASK_CORE.md](docs/TASK_CORE.md)。
 
 #### 安装
 
@@ -171,7 +173,7 @@ flowchart LR
 - 任务关系只支持同一项目内的依赖/包含/相关；没有图形化关系图，也不能跨项目建立关系。任务移动项目时，与旧项目任务的关系会被删除。
 - 自动化任务映射依赖 DSH 的可选 `schedule` 服务；该服务不可用或读取失败时会跳过同步、保留已有映射，不会创建定时任务本身。只有定时任务从 catalog 中消失时，映射行才会被标记为 `missing`。DSH 仍是定时规则和投递历史的权威。
 - 项目视图的时间线按 `dueAt ?? createdAt ?? completedAt` 排序；没有截止日期的任务会落在创建时间的位置。
-- 项目默认工作区不能与其他项目重复；修改默认工作区只更新映射和之后新建任务/会话的默认值，不迁移已有任务和会话。项目删除和归档尚未实现。
+- 项目默认工作区不能与其他项目重复；修改默认工作区只更新映射和之后新建任务/会话的默认值，不迁移已有任务和会话。Inbox 不能归档或删除；归档只影响项目列表/任务板展示，不会停止已有会话或 DSH 定时任务；删除项目不可恢复，任务和会话会移到 Inbox。
 - 任务取消/归档视图尚未实现； cancelled 任务目前会从四列视图消失。
 
 #### 开发
@@ -234,7 +236,9 @@ A session is not a task, though. The bundle also ships a Host-side **Task Core**
 
 - **Four columns** — `Planned / In progress / In review / Done`. Planned means no primary session yet; In progress means a session is working on it; In review means the work is delivered and waiting for your confirmation; Done means accepted or closed directly.
 - **Projects and tasks** — created from the Projects & tasks toolbar. A task can be saved as planned or created and started in one step.
-- **Project editing** — the project header, Project details, and All projects cards have an edit action for name, objective, background, default workspace, and memory policy. Saving refreshes the project view/task cards and related session briefs.
+- **Project editing** — the project header, Project details, and All projects cards have an edit action for name, objective, background, default workspace, memory policy, and status (`active` / `paused` / `completed` / `archived`). Saving refreshes the project view/task cards and related session briefs.
+- **Project archive** — the project header and Project details provide Archive / Unarchive. Archived projects are hidden by default from the project list, All projects overview, and Status board, and their tasks are hidden from the default task views; a toolbar `Show archived` toggle reveals them for viewing or restoring.
+- **Delete project** — Project details can delete a project. After confirmation, tasks and sessions move to Inbox, while task-level memory, events, jobs, and briefs move with their tasks; project-level memory, task relations, workspace mappings, and project settings are deleted and cannot be recovered. Inbox cannot be deleted or archived; DSH schedules themselves are not deleted.
 - **Edit** — the `Edit` action on a task card changes its title, goal, acceptance, due date, and project. Moving a task moves its linked sessions to the new project too.
 - **Status / Projects views** — the toolbar switches between the four-column Status board and the Projects view. Projects shows a project list on the left, then the project objective/background, task timeline, task relations, and automations on the right.
 - **Search** — the toolbar search filters tasks and projects by task title, goal, acceptance, session title, and project name/objective/background. It applies in both views and shows the number of matches.
@@ -254,7 +258,7 @@ A session is not a task, though. The bundle also ships a Host-side **Task Core**
 - **History** — the first start imports existing sessions as tasks (one per root session), attaching subagent sessions to the parent task. The metadata import does not call an LLM.
 - **Execution Center wording** — Execution Center's `+ New task` is now `+ New session`; Task creation lives in Projects & tasks.
 
-Phase 3.2 adds project editing, the All projects back/list behavior, and review actions in Task details on top of the Phase 3.1 search and detail views. Memory search is still lightweight text matching; task relations are a list editor with no visual graph and cannot cross projects; a richer project curator, memory editing/pinning, and cancelled/archived views are not implemented. Changing a project's default workspace affects only new tasks/sessions and does not move existing ones. See [docs/TASK_CORE.md](docs/TASK_CORE.md) for the data layer.
+Phase 3.3 adds project status editing, archive/unarchive, the Show archived filter, and project deletion on top of the Phase 3.2 project editing and review actions. Memory search is still lightweight text matching; task relations are a list editor with no visual graph and cannot cross projects; a richer project curator, memory editing/pinning, and task-level cancelled/archived views are not implemented. Changing a project's default workspace affects only new tasks/sessions and does not move existing ones; archiving does not stop existing sessions or schedules; deleting a project cannot be undone. See [docs/TASK_CORE.md](docs/TASK_CORE.md) for the data layer.
 
 #### Install
 
@@ -364,7 +368,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/TASK_CORE.md](docs/TA
 - Task relations are limited to `depends_on`, `parent_of`, and `relates_to` within one project; there is no visual graph and no cross-project relation. Moving a task drops relations to tasks left behind.
 - Automation mapping relies on the optional DSH `schedule` service. When it is unavailable or cannot be read, sync is skipped and existing rows are kept; the plugin never creates the schedule itself. A row is marked `missing` only when its schedule disappears from the catalog. DSH remains the authority for rules and delivery history.
 - The project timeline sorts by `dueAt ?? createdAt ?? completedAt`; tasks without a due date appear at their creation time.
-- A project's default workspace must not belong to another project; changing it updates the mapping and the default for new tasks/sessions without moving existing ones. Project deletion and archiving are not implemented.
+- A project's default workspace must not belong to another project; changing it updates the mapping and the default for new tasks/sessions without moving existing ones. Inbox cannot be archived or deleted; archiving only affects the project/task views and does not stop sessions or DSH schedules; deleting a project cannot be undone and moves its tasks/sessions to Inbox.
 - Memory evidence stores only session IDs and event sequence ranges; full transcripts, tool output, and attachments are not copied.
 - Subagent sessions do not trigger independent extraction and do not receive brief injection; they inherit their parent task.
 - Cancelled/archived views are not implemented yet; a cancelled task currently disappears from the four-column board.

@@ -125,6 +125,15 @@ window.__ModuleLoader__.load({
       return count === 1 ? t('projectAutomationCountOne') : t('projectAutomationCount', { n: count });
     }
 
+    function projectStatusLabel(t, status) {
+      switch (status) {
+        case 'paused': return t('projectStatusPaused');
+        case 'completed': return t('projectStatusCompleted');
+        case 'archived': return t('projectStatusArchived');
+        default: return t('projectStatusActive');
+      }
+    }
+
     function taskMatchesQuery(task, query) {
       if (!query) return true;
       const haystack = [
@@ -277,6 +286,22 @@ window.__ModuleLoader__.load({
       startFailed: '启动任务失败',
       taskMoved: '已移动到项目：{project}',
       projectUpdated: '项目已更新',
+      archiveProject: '归档项目',
+      unarchiveProject: '取消归档',
+      deleteProject: '删除项目',
+      projectStatus: '项目状态',
+      projectStatusActive: '进行中',
+      projectStatusPaused: '已暂停',
+      projectStatusCompleted: '已完成',
+      projectStatusArchived: '已归档',
+      showArchived: '显示已归档',
+      projectArchived: '项目已归档',
+      projectUnarchived: '项目已取消归档',
+      projectDeleted: '项目已删除',
+      projectDeletedWithTasks: '项目已删除，{n} 个任务已移到 Inbox',
+      deleteProjectWarning: '删除项目无法恢复。项目下的任务和会话会移到 Inbox；项目级记忆、任务关系、工作区映射和项目设置会被删除。',
+      deleteProjectTasksNote: '这个项目有 {n} 个任务，会一并移到 Inbox。',
+      deleteProjectConfirm: '确认删除',
       createFailed: '创建失败',
       linkFailed: '关联失败',
       updateFailed: '操作失败',
@@ -509,6 +534,22 @@ window.__ModuleLoader__.load({
       startFailed: 'Could not start the task',
       taskMoved: 'Moved to project: {project}',
       projectUpdated: 'Project updated',
+      archiveProject: 'Archive project',
+      unarchiveProject: 'Unarchive project',
+      deleteProject: 'Delete project',
+      projectStatus: 'Project status',
+      projectStatusActive: 'Active',
+      projectStatusPaused: 'Paused',
+      projectStatusCompleted: 'Completed',
+      projectStatusArchived: 'Archived',
+      showArchived: 'Show archived',
+      projectArchived: 'Project archived',
+      projectUnarchived: 'Project unarchived',
+      projectDeleted: 'Project deleted',
+      projectDeletedWithTasks: 'Project deleted; {n} tasks moved to Inbox',
+      deleteProjectWarning: 'Deleting a project cannot be undone. Tasks and sessions move to Inbox; project memory, task relations, workspace mappings, and project settings are deleted.',
+      deleteProjectTasksNote: '{n} tasks in this project will move to Inbox.',
+      deleteProjectConfirm: 'Delete project',
       createFailed: 'Could not create',
       linkFailed: 'Could not link',
       updateFailed: 'Could not update',
@@ -1177,6 +1218,7 @@ window.__ModuleLoader__.load({
       const [background, setBackground] = React.useState(editing?.background || '');
       const [workspaceId, setWorkspaceId] = React.useState(editing?.defaultWorkspaceId || '');
       const [memoryPolicy, setMemoryPolicy] = React.useState(editing?.memoryPolicy || 'hybrid');
+      const [status, setStatus] = React.useState(editing?.status || 'active');
       const [busy, setBusy] = React.useState(false);
       const [error, setError] = React.useState(null);
       const workspaces = props.workspaces || [];
@@ -1196,6 +1238,7 @@ window.__ModuleLoader__.load({
             background: background.trim(),
             workspaceId: workspaceId || null,
             memoryPolicy,
+            ...(editing ? { status } : {}),
           };
           const project = editing
             ? await coreCall('updateProject', { projectId: editing.id, ...payload })
@@ -1276,6 +1319,19 @@ window.__ModuleLoader__.load({
           ),
           h('span', { className: 'tb-note' }, t('memoryPolicyHint'))
         ),
+        editing ? h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('projectStatus')),
+          h('select', {
+            className: 'tb-select',
+            value: status,
+            onChange: function (event) { setStatus(event.target.value); },
+          },
+            h('option', { value: 'active' }, t('projectStatusActive')),
+            h('option', { value: 'paused' }, t('projectStatusPaused')),
+            h('option', { value: 'completed' }, t('projectStatusCompleted')),
+            h('option', { value: 'archived', disabled: editing.id === 'inbox' }, t('projectStatusArchived'))
+          )
+        ) : null,
         error ? h('div', { className: 'tb-error' }, String(error.message || error)) : null
       );
     }
@@ -1973,6 +2029,7 @@ window.__ModuleLoader__.load({
               ? h('p', { className: 'tb-project-background' }, project.background)
               : h('p', { className: 'tb-note' }, t('projectNoBackground')),
             h('div', { className: 'tb-project-meta' },
+              h('span', { className: 'tb-chip' }, `${t('projectStatus')} · ${projectStatusLabel(t, project.status)}`),
               h('span', { className: 'tb-chip' }, `${t('memoryPolicyLabel')} · ${memoryPolicyLabel(t, project.memoryPolicy)}`),
               h('span', { className: 'tb-chip' }, projectAutomationCountLabel(t, projectAutomations.length))
             ),
@@ -2040,6 +2097,24 @@ window.__ModuleLoader__.load({
             key: 'edit',
             onClick: function () { props.onEditProject(project.id); },
           }, t('editProject')),
+          project.id !== 'inbox'
+            ? h('button', {
+              type: 'button',
+              className: 'tb-btn',
+              key: 'archive',
+              onClick: function () {
+                props.onSetProjectStatus(project.id, project.status === 'archived' ? 'active' : 'archived');
+              },
+            }, project.status === 'archived' ? t('unarchiveProject') : t('archiveProject'))
+            : null,
+          project.id !== 'inbox'
+            ? h('button', {
+              type: 'button',
+              className: 'tb-btn tb-btn-danger',
+              key: 'delete',
+              onClick: function () { props.onDeleteProject(project.id); },
+            }, t('deleteProject'))
+            : null,
           h('button', {
             type: 'button',
             className: 'tb-btn tb-btn-primary',
@@ -2062,6 +2137,7 @@ window.__ModuleLoader__.load({
             })
           ),
           h('div', { className: 'tb-project-meta' },
+            h('span', { className: 'tb-chip' }, `${t('projectStatus')} · ${projectStatusLabel(t, project.status)}`),
             h('span', { className: 'tb-chip' }, `${t('memoryPolicyLabel')} · ${memoryPolicyLabel(t, project.memoryPolicy)}`),
             h('span', { className: 'tb-chip' }, projectAutomationCountLabel(t, automations.length))
           ),
@@ -2160,6 +2236,52 @@ window.__ModuleLoader__.load({
               );
             }))
         )
+      );
+    }
+
+    function DeleteProjectDialog(props) {
+      const t = translate;
+      const project = props.project;
+      if (!project) return null;
+      const [busy, setBusy] = React.useState(false);
+      const [error, setError] = React.useState(null);
+      const taskCount = project.taskCounts?.total ?? 0;
+
+      async function confirm() {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+          await props.onConfirm();
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      return h(CoreDialog, {
+        title: t('deleteProject'),
+        Portal: props.Portal,
+        onClose: props.onClose,
+        footer: [
+          h('button', { type: 'button', className: 'tb-btn', key: 'cancel', onClick: props.onClose }, t('cancel')),
+          h('button', {
+            type: 'button',
+            className: 'tb-btn tb-btn-danger',
+            key: 'delete',
+            disabled: busy,
+            onClick: confirm,
+          }, t('deleteProjectConfirm')),
+        ],
+      },
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('projectName')),
+          h('div', { className: 'tb-detail-text' }, project.name)
+        ),
+        h('div', { className: 'tb-note' }, t('deleteProjectWarning')),
+        taskCount > 0 ? h('div', { className: 'tb-note' }, t('deleteProjectTasksNote', { n: taskCount })) : null,
+        error ? h('div', { className: 'tb-error' }, String(error.message || error)) : null
       );
     }
 
@@ -2516,7 +2638,16 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'tb-btn',
                   onClick: function () { props.onEditProject(project.id); },
-                }, t('edit'))
+                }, t('edit')),
+                project.id !== 'inbox'
+                  ? h('button', {
+                    type: 'button',
+                    className: 'tb-btn',
+                    onClick: function () {
+                      props.onSetProjectStatus(project.id, project.status === 'archived' ? 'active' : 'archived');
+                    },
+                  }, project.status === 'archived' ? t('unarchiveProject') : t('archiveProject'))
+                  : null
               ),
               h('div', { className: 'tb-project-stats' },
                 ['planned', 'active', 'review', 'done'].map(function (lifecycle) {
@@ -2530,6 +2661,7 @@ window.__ModuleLoader__.load({
             project.objective ? h('p', { className: 'tb-project-objective' }, project.objective) : null,
             project.background ? h('p', { className: 'tb-project-background' }, project.background) : null,
             h('div', { className: 'tb-project-meta' },
+              h('span', { className: 'tb-chip' }, `${t('projectStatus')} · ${projectStatusLabel(t, project.status)}`),
               h('span', { className: 'tb-chip' }, `${t('memoryPolicyLabel')} · ${memoryPolicyLabel(t, project.memoryPolicy)}`)
             )
           ),
@@ -2724,6 +2856,7 @@ window.__ModuleLoader__.load({
       const [error, setError] = React.useState(null);
       const [projectFilter, setProjectFilter] = React.useState('all');
       const [search, setSearch] = React.useState('');
+      const [showArchived, setShowArchived] = React.useState(false);
       const [viewMode, setViewMode] = React.useState(function () {
         try {
           return window.localStorage.getItem('dsh-task-core.view.v1') === 'projects' ? 'projects' : 'board';
@@ -2768,14 +2901,24 @@ window.__ModuleLoader__.load({
 
       React.useEffect(function () {
         if (viewMode !== 'projects') return;
-        const projects = snapshot?.projects || [];
+        const all = snapshot?.projects || [];
+        const projects = showArchived ? all : all.filter(function (project) { return project.status !== 'archived'; });
         if (selectedProjectId === 'all') return;
         if (selectedProjectId && projects.some(function (project) { return project.id === selectedProjectId; })) return;
         const preferred = projectFilter !== 'all' && projects.some(function (project) { return project.id === projectFilter; })
           ? projectFilter
           : projects.find(function (project) { return project.id !== 'inbox'; })?.id || projects[0]?.id || 'inbox';
         setSelectedProjectId(preferred);
-      }, [viewMode, projectFilter, snapshot?.projects, selectedProjectId]);
+      }, [viewMode, projectFilter, snapshot?.projects, selectedProjectId, showArchived]);
+
+      React.useEffect(function () {
+        if (projectFilter === 'all') return;
+        const all = snapshot?.projects || [];
+        const projects = showArchived ? all : all.filter(function (project) { return project.status !== 'archived'; });
+        if (!projects.some(function (project) { return project.id === projectFilter; })) {
+          setProjectFilter('all');
+        }
+      }, [projectFilter, snapshot?.projects, showArchived]);
 
       function showNotice(text) {
         setNotice(text);
@@ -2818,6 +2961,23 @@ window.__ModuleLoader__.load({
         setDialog({ type: 'editProject', projectId });
       }
 
+      async function setProjectStatus(projectId, status) {
+        try {
+          await coreCall('updateProject', { projectId, status });
+          await load(false);
+          if (status === 'archived') showNotice(t('projectArchived'));
+          else if (status === 'active') showNotice(t('projectUnarchived'));
+          else showNotice(t('projectUpdated'));
+        } catch (err) {
+          showNotice(err.message || t('updateFailed'));
+        }
+      }
+
+      function openDeleteProject(projectId) {
+        if (!projectId) return;
+        setDialog({ type: 'deleteProject', projectId });
+      }
+
       async function startTask(task) {
         try {
           const result = await coreCall('startTask', { taskId: task.id });
@@ -2854,13 +3014,15 @@ window.__ModuleLoader__.load({
       }
 
       function openNewTask() {
-        const projects = snapshot?.projects || [];
         const scopedProjectId = viewMode === 'projects' ? selectedProjectId : projectFilter;
-        const defaultProjectId = scopedProjectId && scopedProjectId !== 'all'
+        const scopedVisibleId = scopedProjectId && scopedProjectId !== 'all'
+          && projects.some(function (project) { return project.id === scopedProjectId; })
           ? scopedProjectId
-          : projects.find(function (project) { return project.id !== 'inbox'; })?.id
-            || projects[0]?.id
-            || 'inbox';
+          : null;
+        const defaultProjectId = scopedVisibleId
+          || projects.find(function (project) { return project.id !== 'inbox'; })?.id
+          || projects[0]?.id
+          || 'inbox';
         const project = projects.find(function (item) { return item.id === defaultProjectId; });
         const defaultWorkspaceId = project?.defaultWorkspaceId || workspaces()[0]?.workspaceId || '';
         setDialog({ type: 'task', projectId: defaultProjectId, workspaceId: defaultWorkspaceId });
@@ -2874,8 +3036,13 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const projects = snapshot?.projects || [];
+      const allProjects = snapshot?.projects || [];
+      const projects = showArchived
+        ? allProjects
+        : allProjects.filter(function (project) { return project.status !== 'archived'; });
       const tasks = snapshot?.tasks || [];
+      const visibleProjectIds = new Set(projects.map(function (project) { return project.id; }));
+      const visibleProjectTasks = tasks.filter(function (task) { return visibleProjectIds.has(task.projectId); });
       const relations = snapshot?.relations || [];
       const automations = snapshot?.automations || [];
       const searchQuery = search.trim().toLowerCase();
@@ -2883,13 +3050,17 @@ window.__ModuleLoader__.load({
         ? projects.filter(function (project) { return projectMatchesQuery(project, searchQuery, tasks); })
         : projects;
       const searchMatchedTasks = searchQuery
-        ? tasks.filter(function (task) { return taskMatchesQuery(task, searchQuery); })
-        : tasks;
+        ? visibleProjectTasks.filter(function (task) { return taskMatchesQuery(task, searchQuery); })
+        : visibleProjectTasks;
       const automationByTask = new Map();
       for (const automation of automations) {
         if (!automationByTask.has(automation.taskId)) automationByTask.set(automation.taskId, automation);
       }
-      const projectViewBaseId = selectedProjectId
+      const selectedVisibleProjectId = selectedProjectId && selectedProjectId !== 'all'
+        && projects.some(function (project) { return project.id === selectedProjectId; })
+        ? selectedProjectId
+        : null;
+      const projectViewBaseId = selectedVisibleProjectId
         || (projectFilter !== 'all' && projects.some(function (project) { return project.id === projectFilter; }) ? projectFilter : null)
         || projects.find(function (project) { return project.id !== 'inbox'; })?.id
         || projects[0]?.id
@@ -2902,8 +3073,8 @@ window.__ModuleLoader__.load({
             ? projectViewBaseId
             : (matchingProjects[0]?.id ?? 'all');
       const visibleTasks = (projectFilter === 'all'
-        ? tasks
-        : tasks.filter(function (task) { return task.projectId === projectFilter; }))
+        ? visibleProjectTasks
+        : visibleProjectTasks.filter(function (task) { return task.projectId === projectFilter; }))
         .filter(function (task) { return taskMatchesQuery(task, searchQuery); });
       const columns = TASK_BOARD_LIFECYCLES.map(function (lifecycle) {
         return {
@@ -2926,10 +3097,16 @@ window.__ModuleLoader__.load({
       const editingProject = dialog?.type === 'editProject'
         ? projects.find(function (project) { return project.id === dialog.projectId; }) || null
         : null;
+      const deleteProjectTarget = dialog?.type === 'deleteProject'
+        ? allProjects.find(function (project) { return project.id === dialog.projectId; }) || null
+        : null;
       React.useEffect(function () {
         if (projectViewId && projectViewId !== 'all') setLastProjectId(projectViewId);
       }, [projectViewId]);
-      const counts = snapshot?.counts?.byLifecycle || { planned: 0, active: 0, review: 0, done: 0, cancelled: 0 };
+      const counts = { total: visibleProjectTasks.length, planned: 0, active: 0, review: 0, done: 0, cancelled: 0 };
+      for (const task of visibleProjectTasks) {
+        if (counts[task.lifecycle] !== undefined) counts[task.lifecycle] += 1;
+      }
       const pendingMemory = snapshot?.memory?.pendingCandidates ?? 0;
 
       if (!snapshot && loading) {
@@ -2952,7 +3129,7 @@ window.__ModuleLoader__.load({
           h('div', null,
             h('h1', { className: 'tb-h1' }, t('taskBoard')),
             h('div', { className: 'tb-sub' }, t('taskBoardSubtitle', {
-              total: snapshot?.counts?.total ?? 0,
+              total: counts.total ?? 0,
               planned: counts.planned ?? 0,
               active: counts.active ?? 0,
               review: counts.review ?? 0,
@@ -3004,6 +3181,14 @@ window.__ModuleLoader__.load({
               }, '×')
               : null
           ),
+          h('label', { className: 'tb-check' },
+            h('input', {
+              type: 'checkbox',
+              checked: showArchived,
+              onChange: function (event) { setShowArchived(event.target.checked); },
+            }),
+            h('span', null, t('showArchived'))
+          ),
           viewMode === 'board'
             ? h('select', {
               className: 'tb-select',
@@ -3040,6 +3225,8 @@ window.__ModuleLoader__.load({
             onOpenTask: openTaskDetail,
             onOpenProjectDetail: openProjectDetail,
             onEditProject: openProjectEdit,
+            onSetProjectStatus: setProjectStatus,
+            onDeleteProject: openDeleteProject,
             onAddRelation: addRelation,
             onRemoveRelation: removeRelation,
             onOpenSession: openSessionById,
@@ -3223,6 +3410,8 @@ window.__ModuleLoader__.load({
             onClose: function () { setDialog(null); },
             onOpenProject: openProject,
             onEditProject: openProjectEdit,
+            onSetProjectStatus: setProjectStatus,
+            onDeleteProject: openDeleteProject,
             onOpenTask: openTaskDetail,
           })
           : null,
@@ -3232,10 +3421,29 @@ window.__ModuleLoader__.load({
             project: editingProject,
             workspaces: workspaces(),
             onClose: function () { setDialog(null); },
-            onSaved: async function () {
+            onSaved: async function (project) {
               setDialog(null);
               await load(false);
-              showNotice(t('projectUpdated'));
+              showNotice(project?.status === 'archived' ? t('projectArchived') : t('projectUpdated'));
+            },
+          })
+          : null,
+        dialog?.type === 'deleteProject' && deleteProjectTarget
+          ? h(DeleteProjectDialog, {
+            Portal,
+            project: deleteProjectTarget,
+            onClose: function () { setDialog(null); },
+            onConfirm: async function () {
+              const result = await coreCall('deleteProject', { projectId: deleteProjectTarget.id });
+              setDialog(null);
+              setProjectFilter('all');
+              setSelectedProjectId('all');
+              await load(false);
+              if (result?.movedTaskCount > 0) {
+                showNotice(t('projectDeletedWithTasks', { n: result.movedTaskCount }));
+              } else {
+                showNotice(t('projectDeleted'));
+              }
             },
           })
           : null,
@@ -3493,6 +3701,10 @@ window.__ModuleLoader__.load({
       '.tb-btn:disabled{opacity:.55;cursor:default}',
       '.tb-btn-primary{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground);font-weight:600}',
       '.tb-btn-primary:hover{filter:brightness(.96)}',
+      '.tb-btn-danger{color:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary)}',
+      '.tb-btn-danger:hover{background:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-label-primary-foreground)}',
+      '.tb-check{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--dsw-alias-label-secondary);cursor:pointer;user-select:none;white-space:nowrap}',
+      '.tb-check input{margin:0;accent-color:var(--dsw-alias-brand-primary)}',
       '.tb-chipbtn{display:inline-flex;align-items:center;gap:5px;max-width:280px;min-width:0;padding:3px 8px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);',
       'background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;line-height:1.3;cursor:pointer}',
       '.tb-chipbtn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',

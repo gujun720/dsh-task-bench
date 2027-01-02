@@ -31,6 +31,8 @@ const TASK_LIFECYCLES = new Set(['planned', 'active', 'review', 'done', 'cancell
 
 const TASK_RELATION_TYPES = new Set(['depends_on', 'relates_to', 'parent_of']);
 
+const PROJECT_STATUSES = new Set(['active', 'paused', 'completed', 'archived']);
+
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
@@ -1260,6 +1262,13 @@ export class TaskCore {
     if (!name) throw new TaskCoreError('invalid_request', 'Project name is required');
     const objective = payload.objective !== undefined ? clampText(payload.objective, 4000) : project.objective;
     const background = payload.background !== undefined ? clampText(payload.background, 16000) : project.background;
+    const status = payload.status !== undefined ? clampText(payload.status, 20) : project.status;
+    if (!PROJECT_STATUSES.has(status)) {
+      throw new TaskCoreError('invalid_request', 'Unknown project status');
+    }
+    if (projectId === 'inbox' && status === 'archived') {
+      throw new TaskCoreError('invalid_request', 'The Inbox project cannot be archived');
+    }
 
     let workspaceId = project.default_workspace_id ?? null;
     const workspaceChanged = payload.workspaceId !== undefined;
@@ -1311,12 +1320,13 @@ export class TaskCore {
       }
       this.db.prepare(`
         UPDATE projects
-        SET name = ?, objective = ?, background = ?, default_workspace_id = ?, settings_json = ?, updated_at = ?
+        SET name = ?, objective = ?, background = ?, status = ?, default_workspace_id = ?, settings_json = ?, updated_at = ?
         WHERE id = ?
       `).run(
         name,
         objective,
         background,
+        status,
         workspaceId,
         JSON.stringify(settings),
         now,
@@ -1326,6 +1336,67 @@ export class TaskCore {
 
     this.notifyMemoryChanged({ projectId });
     return this.projectView(this.getProjectRow(projectId));
+  }
+
+  async deleteProject(payload = {}) {
+    const projectId = typeof payload.projectId === 'string' ? payload.projectId.trim() : '';
+    if (!projectId) throw new TaskCoreError('invalid_request', 'projectId is required');
+    const project = this.getProjectRow(projectId);
+    if (!project) throw new TaskCoreError('project_not_found', 'Project was not found');
+    if (projectId === 'inbox') {
+      throw new TaskCoreError('invalid_request', 'The Inbox project cannot be deleted');
+    }
+
+    const now = nowMs();
+    const inboxId = this.ensureInbox(now);
+    const taskRows = this.db.prepare('SELECT id FROM tasks WHERE project_id = ?').all(projectId);
+    const sessionRows = this.db.prepare('SELECT id FROM sessions WHERE project_id = ?').all(projectId);
+    const movedTaskIds = taskRows.map(row => row.id);
+    const movedSessionIds = sessionRows.map(row => row.id);
+
+    this.tx(() => {
+      this.db.prepare('UPDATE tasks SET project_id = ?, updated_at = ? WHERE project_id = ?')
+        .run(inboxId, now, projectId);
+      this.db.prepare('UPDATE sessions SET project_id = ? WHERE project_id = ?')
+        .run(inboxId, projectId);
+      this.db.prepare(`
+        UPDATE memory_items SET project_id = ?, updated_at = ?
+        WHERE project_id = ? AND scope = 'task'
+      `).run(inboxId, now, projectId);
+      this.db.prepare(`
+        UPDATE memory_candidates SET project_id = ?, updated_at = ?
+        WHERE project_id = ? AND scope = 'task'
+      `).run(inboxId, now, projectId);
+      this.db.prepare("DELETE FROM memory_items WHERE project_id = ? AND scope = 'project'")
+        .run(projectId);
+      this.db.prepare("DELETE FROM memory_candidates WHERE project_id = ? AND scope = 'project'")
+        .run(projectId);
+      this.db.prepare('UPDATE task_events SET project_id = ? WHERE project_id = ?')
+        .run(inboxId, projectId);
+      this.db.prepare('UPDATE memory_events SET project_id = ? WHERE project_id = ? AND task_id IS NOT NULL')
+        .run(inboxId, projectId);
+      this.db.prepare('DELETE FROM memory_events WHERE project_id = ? AND task_id IS NULL')
+        .run(projectId);
+      this.db.prepare('UPDATE memory_jobs SET project_id = ? WHERE project_id = ? AND task_id IS NOT NULL')
+        .run(inboxId, projectId);
+      this.db.prepare('DELETE FROM memory_jobs WHERE project_id = ? AND task_id IS NULL')
+        .run(projectId);
+      this.db.prepare("UPDATE session_briefs SET project_id = ?, revision = '' WHERE project_id = ?")
+        .run(inboxId, projectId);
+      this.db.prepare('DELETE FROM task_relations WHERE project_id = ?').run(projectId);
+      this.db.prepare('DELETE FROM project_workspaces WHERE project_id = ?').run(projectId);
+      this.db.prepare('DELETE FROM projects WHERE id = ?').run(projectId);
+    });
+
+    for (const taskId of movedTaskIds) {
+      this.notifyMemoryChanged({ taskId });
+    }
+    return {
+      projectId,
+      movedToProjectId: inboxId,
+      movedTaskCount: movedTaskIds.length,
+      movedSessionCount: movedSessionIds.length,
+    };
   }
 
   async resolveProjectId(projectId) {

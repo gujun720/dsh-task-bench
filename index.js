@@ -72,6 +72,8 @@ async function dispatch(core, memory, automations, method, payload) {
       return await core.createProject(payload);
     case 'updateProject':
       return await core.updateProject(payload);
+    case 'deleteProject':
+      return await core.deleteProject(payload);
     case 'createTask':
       return await core.createTask(payload);
     case 'updateTask':
