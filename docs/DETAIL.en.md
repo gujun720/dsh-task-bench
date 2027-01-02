@@ -15,7 +15,8 @@ Every card shows the workspace name (from the workspace registry, falling back t
 `Planned / In progress / In review / Done`.
 
 The toolbar switches between **Status** (the four columns above) and **Projects**, which
-shows each project's task timeline and logical relations.
+shows each project's task timeline and logical relations. The adjacent search box filters
+tasks and projects in both views.
 
 - `Planned` — a task exists but has no primary session.
 - `In progress` — a primary session is working on the task, or the task was reopened.
@@ -24,7 +25,10 @@ shows each project's task timeline and logical relations.
 - New tasks can be saved as planned, or created and started in one step.
 - The `Edit` action on a task card changes its title, goal, acceptance, due date, and project; moving a task also updates the project of its linked sessions (including subagents) and task-scoped memory.
 - Task cards show the primary session title; the adjacent button opens Task sessions, where you can link an existing session, create and link a new one, or unlink a session. Removing the last session from an in-progress task returns it to Planned. A session belongs to at most one primary task; a task can have multiple sessions. The card's session count counts only primary sessions; the dialog separates primary sessions from a collapsed `Subagents (N)` section, whose rows show the role and parent session and can be opened.
-- **Projects view** — project list on the left; project objective/background, task timeline, task relations, and automations on the right. The timeline sorts by due date (falling back to created/completed time) and shows created, due, completed, and primary session counts; a task card can set or clear its due date.
+- **Projects view** — project list on the left (including an `All projects` entry); project objective/background, task timeline, task relations, and automations on the right. The timeline sorts by due date (falling back to created/completed time) and shows created, due, completed, and primary session counts; a task card can set or clear its due date.
+- **Search** — matches task title, goal, acceptance, primary/subagent session titles, and project name, objective, and background. Status filters task cards; Projects filters the project list and timeline; the match count appears in the toolbar.
+- **Details and click-through** — a timeline row opens Task details; the project header has a `Project details` button. Task details show the project, lifecycle/review state, created/due/completed/updated dates, goal, acceptance, primary sessions, subagent count, task relations, and automations, with Edit, Manage sessions, and Open session actions. Status task titles, the `Details` button, and project chips also open details/project.
+- **All projects** — the `All projects` entry shows every project's objective, background, lifecycle counts, memory policy, automation count, and up to five task previews; each project can open Project details.
 - **Task relations** — within a project, tasks can have `depends_on`, `parent_of`, and `relates_to` links. Dependency and parent links reject cycles and a task has at most one parent; `relates_to` is normalized and deduplicated. Adding or removing a relation records a task event and refreshes the task brief; moving a task to another project drops relations to tasks left behind.
 - **Automations** — DSH schedules map automatically onto Task Core tasks and projects; the project view lists each automation's rule, status, next/last run, linked task, and primary session count, and can open the latest session.
 - A task can link multiple sessions; sessions are attached to the task, not the other way
@@ -41,11 +45,12 @@ shows each project's task timeline and logical relations.
   LLM.
 - Execution Center's button is now `+ New session`; task creation lives in Projects & tasks.
 
-Phase 3 adds the project view, task relations, due dates, subagent grouping, and automation
-mapping, on top of the Phase 2 memory extraction, project memory review, brief injection, and
-agent tools. Memory search is still lightweight text matching; task relations are a list
-editor with no visual graph and cannot cross projects; a richer project curator, memory
-editing/pinning, and cancelled/archived views are not implemented.
+Phase 3.1 adds task/project search, Task details, Project details, and the All projects
+overview on top of the Phase 3 project view, task relations, due dates, subagent grouping,
+and automation mapping. Memory search is still lightweight text matching; task relations are
+a list editor with no visual graph and cannot cross projects; project objective/background
+are not editable after creation; a richer project curator, memory editing/pinning, and
+cancelled/archived views are not implemented.
 
 ## Behaviour
 
@@ -57,6 +62,7 @@ editing/pinning, and cancelled/archived views are not implemented.
 - `+ New session` opens a blank session in the current/recent workspace.
 - Memory extraction is triggered by session `turn/end` and runs through the `memory_jobs` queue; linking/starting sessions and task-field changes can also enqueue extraction. It uses the profile default model with low reasoning effort.
 - Task memory is immediate; project memory waits for review under `hybrid`, auto-adopts under `auto`, and requires review under `manual`.
+- Search, Task/Project details, and the All projects overview are computed client-side from the same `snapshot` and add no Host API; the search term is not persisted.
 
 ## Boundaries
 
@@ -69,6 +75,7 @@ editing/pinning, and cancelled/archived views are not implemented.
 - Task relations are limited to `depends_on`, `parent_of`, and `relates_to` within one project; there is no visual graph. Moving a task drops relations to tasks left behind.
 - Automation mapping relies on the optional DSH `schedule` service; when it is unavailable or cannot be read, sync is skipped and existing rows are kept. A row is marked `missing` only when its schedule disappears from the catalog. The plugin never creates or edits schedules; DSH remains the authority for rules and delivery history.
 - The project timeline sorts by `dueAt ?? createdAt ?? completedAt`; tasks without a due date appear at their creation time.
+- Project objective/background are not editable after creation; task/project search matches only titles, goals, acceptance, session titles, and project name/objective/background, not session transcripts or memory.
 - Memory evidence stores only session IDs and event sequence ranges, not raw transcripts, tool output, or attachments; search is text matching, without FTS or vectors.
 - Automatic extraction and `Scan history` call a model and consume tokens; subagents do not get independent extraction or briefs.
 - Cancelling a task removes it from the four-column board; cancelled/archived views and memory editing/pinning are not implemented.

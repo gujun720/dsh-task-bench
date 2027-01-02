@@ -41,7 +41,10 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 - **新建项目 / 新建任务**：在任务和项目顶栏创建；新任务可以保存为待开始，也可以直接创建并启动 Session。
 - **编辑任务**：任务卡上的 `编辑` 可以修改标题、目标、验收标准、截止日期和所属项目；移动项目后，任务关联的 Session 也归入新项目。
 - **状态 / 项目视图**：顶栏可切换“状态”和“项目”。状态视图是原来的四列任务视图；项目视图左侧是项目列表，右侧是项目目标/背景、任务时间线、任务关系和自动化任务。
+- **搜索**：工具栏搜索框同时筛选任务和项目，匹配任务标题、目标、验收标准、会话标题和项目名称/目标/背景；状态和项目视图都会生效，并显示匹配数量。
 - **时间线**：项目视图按截止日期（没有则按创建/完成时间）排列任务，显示创建、截止、完成和主会话数量；任务卡上可以直接设置或清除截止日期。
+- **详情与点击**：项目视图的时间线任务整行可点击并打开任务详情；项目头部有“项目详情”按钮，显示项目目标/背景、任务列表、任务关系和自动化。状态视图的任务卡标题、“详情”按钮以及任务卡上的项目标签都可点击；任务详情里的项目标签、会话、关系名称和自动化任务也可继续进入对应对象。
+- **全部项目**：项目视图左侧新增“全部项目”入口，展示每个项目的目标、背景、生命周期统计、记忆策略、自动化数量和任务预览，并可直接打开项目详情。
 - **任务关系**：同一项目内可以为任务添加 `依赖`（`depends_on`）、`包含`（`parent_of`）和 `相关`（`relates_to`）关系。依赖和包含会检查环路，任务最多一个上级；创建、移除关系会更新任务事件，并把关系写入任务 Brief。任务移到其他项目时，跨项目的关系会被清理。
 - **子 Agent**：任务卡上的会话计数只统计主会话；任务会话弹窗把主会话和子 Agent 分开，子 Agent 折叠在“Subagents (N)”里。子 Agent 不单独占用任务卡，也不展开到项目时间线中。
 - **自动化任务**：DSH 的定时任务（`schedule`）会自动映射到 Task Core：已有目标会话时复用其关联任务，否则为定时任务创建 `source = 'automation'` 的任务；定时任务产生的会话会关联到该任务和项目。项目视图的“自动化任务”区块显示规则、状态、下次/上次运行时间、关联任务和主会话数量，并可直接打开最近一次会话。当前示例：每周一 09:00 生成上海封路施工周报的定时任务已映射到 WRQ 项目下的“上海封路信息周报”任务。
@@ -55,7 +58,7 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 - **历史导入**：首次启动时扫描现有 Session，按根会话生成导入任务，并把子 Agent 会话挂到父任务；整个元数据导入不调用 LLM。
 - **执行中心用词**：执行中心的 `+ New task` 已改为 `+ New session`；创建 Task 的入口在任务和项目。
 
-当前是 Phase 3：项目/任务/会话数据层、任务记忆、项目记忆审核、Brief 注入、Agent 工具，以及项目视角、任务关系、截止日期、子 Agent 分组和自动化任务映射都已接入。记忆搜索仍是轻量文本匹配；任务关系目前是列表编辑，没有图形化关系图；不支持跨项目关系；更细的项目 curator、记忆编辑/置顶、已取消和已归档视图尚未实现。数据层和抽取规则见 [docs/TASK_CORE.md](docs/TASK_CORE.md)。
+当前是 Phase 3.1：在 Phase 3 的项目视角、任务关系、截止日期、子 Agent 分组和自动化任务映射之上，补充了任务/项目搜索、任务详情、项目详情和全部项目概览。记忆搜索仍是轻量文本匹配；任务关系目前是列表编辑，没有图形化关系图；不支持跨项目关系；项目创建后暂不支持编辑目标/背景；更细的项目 curator、记忆编辑/置顶、已取消和已归档视图尚未实现。数据层和抽取规则见 [docs/TASK_CORE.md](docs/TASK_CORE.md)。
 
 #### 安装
 
@@ -144,7 +147,7 @@ flowchart LR
 - 无构建步骤：`client.js` 是一个浏览器端 Cordis 模块，`window.__ModuleLoader__.load` 注册 lazy factory。
 - `index.js` 在 Host 侧启动 Task Core，注册 `/task-core` 和 `/app/task-core` 路由；`memory-service.js` 负责抽取队列和 Brief 注入，`automation-service.js` 读取可选的 DSH `schedule` 服务并把定时任务映射到任务和项目，`agent-tools.js` 注册 Agent 工具；数据存 SQLite，不复制完整会话日志。
 - 执行中心面板注册在 `main` 的 `workbench` key 和 `sidebar.panellist`；默认选中用 `ctx.layout.selectPanel`。
-- 任务和项目面板注册在 `main` 的 `task-board` key；Task Core 的 API 也提供项目/任务创建、Session 关联、任务关系和启动操作。
+- 任务和项目面板注册在 `main` 的 `task-board` key；Task Core 的 API 也提供项目/任务创建、Session 关联、任务关系和启动操作。面板在纯客户端维护搜索筛选、任务/项目详情弹窗和全部项目概览；这些操作读取同一份 `snapshot` 数据，不新增 Host API。
 - 面板名称改成“执行中心 / 任务和项目”，但内部 key 仍是 `workbench` / `task-board`，包名仍是 `dsh-task-bench`，已有设置和 localStorage 继续生效。
 - 会话结束后由 `session/event` 的 `turn/end` 触发记忆抽取；`memory_jobs` 保存持久化队列，`session_briefs` 防止同一版本重复注入。
 - `task_relations` 保存同项目任务之间的逻辑关系；`automations` 保存 DSH 定时任务到 Task Core 任务的映射。`buildTaskBrief` 会把当前任务的关系写进注入内容。
@@ -231,7 +234,10 @@ A session is not a task, though. The bundle also ships a Host-side **Task Core**
 - **Projects and tasks** — created from the Projects & tasks toolbar. A task can be saved as planned or created and started in one step.
 - **Edit** — the `Edit` action on a task card changes its title, goal, acceptance, due date, and project. Moving a task moves its linked sessions to the new project too.
 - **Status / Projects views** — the toolbar switches between the four-column Status board and the Projects view. Projects shows a project list on the left, then the project objective/background, task timeline, task relations, and automations on the right.
+- **Search** — the toolbar search filters tasks and projects by task title, goal, acceptance, session title, and project name/objective/background. It applies in both views and shows the number of matches.
 - **Timeline** — the project view orders tasks by due date (falling back to creation/completion time) and shows created, due, completed, and primary session counts. A task card can set or clear its due date.
+- **Details and click-through** — a timeline row opens Task details; a `Project details` button in the project header shows the objective/background, task list, relations, and automations. Status task titles, the `Details` button, and the project chip on a task card are clickable too; from Task details the project chip, sessions, relation names, and automation task can be followed.
+- **All projects** — the project list has an `All projects` entry that shows every project's objective, background, lifecycle counts, memory policy, automation count, and task preview, with a shortcut to Project details.
 - **Task relations** — within one project, tasks can have `depends_on`, `parent_of`, and `relates_to` links. Dependency and parent links reject cycles, and a task has at most one parent. Adding or removing a relation records a task event and appears in the task brief. Moving a task to another project drops relations to tasks outside the new project.
 - **Subagents** — the task card session count counts only primary sessions; the Task sessions dialog separates primary sessions from a collapsed `Subagents (N)` section. Subagents do not take their own card or timeline row.
 - **Automations** — DSH schedules map into Task Core automatically: an existing target session reuses its linked task, otherwise an `automation` task is created. Sessions produced by the schedule are linked to that task and project. The project view's Automations section shows the rule, status, next/last run, linked task, and primary session count, with a shortcut to the latest session. Example: the weekly Monday 09:00 Shanghai road-closure report schedule is mapped to the `上海封路信息周报` task under the WRQ project.
@@ -245,7 +251,7 @@ A session is not a task, though. The bundle also ships a Host-side **Task Core**
 - **History** — the first start imports existing sessions as tasks (one per root session), attaching subagent sessions to the parent task. The metadata import does not call an LLM.
 - **Execution Center wording** — Execution Center's `+ New task` is now `+ New session`; Task creation lives in Projects & tasks.
 
-Phase 3 adds the project view, task relations, due dates, subagent grouping, and automation mapping on top of the Phase 2 ledger and memory. Memory search is still lightweight text matching; task relations are a list editor with no visual graph and cannot cross projects; a richer project curator, memory editing/pinning, and cancelled/archived views are not implemented. See [docs/TASK_CORE.md](docs/TASK_CORE.md) for the data layer.
+Phase 3.1 adds task/project search, Task details, Project details, and the All projects overview on top of the Phase 3 project view, task relations, due dates, subagent grouping, and automation mapping. Memory search is still lightweight text matching; task relations are a list editor with no visual graph and cannot cross projects; project objective/background are not editable after creation; a richer project curator, memory editing/pinning, and cancelled/archived views are not implemented. See [docs/TASK_CORE.md](docs/TASK_CORE.md) for the data layer.
 
 #### Install
 
@@ -334,7 +340,7 @@ flowchart LR
 - No build step: `client.js` is a browser-side Cordis module registered through `window.__ModuleLoader__.load` as a lazy factory.
 - `index.js` starts Task Core on the Host and registers the authenticated `/task-core` and `/app/task-core` routes. `memory-service.js` owns the extraction queue and brief injection, `automation-service.js` reads the optional DSH `schedule` service to map schedules onto tasks/projects, and `agent-tools.js` registers the agent tools; the SQLite store keeps metadata, not full transcripts.
 - Execution Center occupies the `main` slot under `workbench` and the `sidebar.panellist` entry; the default selection uses `ctx.layout.selectPanel`.
-- Projects & tasks occupies the `main` slot under `task-board`; Task Core's API also creates projects/tasks, links sessions, edits relations, and starts sessions.
+- Projects & tasks occupies the `main` slot under `task-board`; Task Core's API also creates projects/tasks, links sessions, edits relations, and starts sessions. Search, Task/Project details, and the All projects overview are client-side over the same `snapshot`; they add no Host API.
 - The panel names changed to Execution Center / Projects & tasks, but internal keys stay `workbench` / `task-board`, the package name stays `dsh-task-bench`, and existing settings/localStorage keep working.
 - `session/event` (`turn/end`) triggers extraction; `memory_jobs` stores the durable queue and `session_briefs` prevents duplicate injections of one revision.
 - `task_relations` stores logical links between tasks in one project; `automations` stores the schedule-to-task mapping. `buildTaskBrief` includes the task's current relations.

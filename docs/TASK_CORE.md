@@ -290,6 +290,10 @@ Each method accepts a JSON object and returns `{ ok: true, value }` or
 `requestExtraction` is also reachable through the aliases `extractMemory`,
 `backfillMemory`, and `startBackfill` for older clients.
 
+The Projects & tasks search box, Task/Project details dialogs, and All projects overview are
+client-side views over the same `snapshot`; they add no HTTP methods. `snapshot` already
+carries tasks, projects, relations, automations, session options, counts, and memory state.
+
 ## Session rules
 
 - A session has at most one task link; its role is `primary` for a normal session and

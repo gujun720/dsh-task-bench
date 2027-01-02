@@ -66,6 +66,16 @@ task relations, and automations. The view choice is stored in
 sessions dialog groups subagents in a collapsed section. New and edit dialogs accept a due
 date.
 
+The toolbar search filters tasks and projects client-side: task title/goal/acceptance and
+primary/subagent session titles, plus project name/objective/background. It applies to both
+views and shows match counts. Timeline rows, Status task titles, the `Details` button,
+project chips, relation names, and automation linked tasks open `TaskDetailDialog` or
+`ProjectDetailDialog`; the project list's `All projects` entry renders an overview of every
+project with objective, background, lifecycle counts, memory policy, automation count, and
+task previews. The project header has a `Project details` button. These dialogs read the
+existing `snapshot`; no Host API is added, and the search term is not persisted. Only the view
+choice is stored in localStorage.
+
 ## Data flow
 
 1. `ctx.sessions.list` provides root sessions and running state.

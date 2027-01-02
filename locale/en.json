@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Execution Center",
-    "description": "Execution Center shows running, pending, and unread sessions; Projects & tasks manages projects, tasks, relations, linked sessions, memory, and automations.",
+    "description": "Execution Center shows running, pending, and unread sessions; Projects & tasks manages projects, tasks, search, details, relations, linked sessions, memory, and automations.",
     "detail": "docs/DETAIL.en.md"
   }
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0
+
+- Add a **search box** to Projects & tasks. It filters tasks by title, goal, acceptance, and session titles, and projects by name, objective, and background; it applies in both Status and Projects views and reports match counts.
+- Add **Task details** with a clickable timeline row, Status task title, and `Details` button. The dialog shows project, lifecycle/review state, dates, goal, acceptance, primary sessions, subagent count, task relations, and automations, with Edit, Manage sessions, and Open session actions.
+- Add **Project details** with a `Project details` button in the project header and in the new `All projects` overview. It shows objective/background, lifecycle counts, memory policy, default workspace, task list, relations, and automations.
+- Add the **All projects** overview entry to the project list, showing every project's objective, background, counts, memory policy, automation count, and task previews.
+- Make project chips on Status task cards, project names in relation rows, and automation linked tasks clickable. Relation names and automation tasks open Task details.
+- Keep search, details, and overview client-side over the existing `snapshot`; no Host API changes are required.
+- Update README, architecture, detail pages, and `docs/TASK_CORE.md` for Phase 3.1.
+
 ## 0.7.0
 
 - Rename the sidebar panel **任务中心 / Task Bench** to **执行中心 / Execution Center**, and **任务板 / Task Board** to **任务和项目 / Projects & tasks**. Internal panel keys stay `workbench` / `task-board`, and the package name stays `dsh-task-bench`.
