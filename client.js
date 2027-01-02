@@ -368,7 +368,7 @@ window.__ModuleLoader__.load({
       memoryPolicyHybrid: '混合（项目候选需确认）',
       memoryPolicyAuto: '自动采纳',
       memoryPolicyManual: '全部人工确认',
-      memoryPolicyHint: '任务记忆会自动采纳；项目记忆按此策略处理。',
+      memoryPolicyHint: '任务记忆会自动采纳；项目记忆按此策略处理（新项目默认自动采纳）。',
       viewBoard: '状态',
       viewProjects: '项目',
       projectListTitle: '项目',
@@ -616,7 +616,7 @@ window.__ModuleLoader__.load({
       memoryPolicyHybrid: 'Hybrid (review project candidates)',
       memoryPolicyAuto: 'Auto-accept',
       memoryPolicyManual: 'Review everything',
-      memoryPolicyHint: 'Task memory is accepted automatically; project memory follows this policy.',
+      memoryPolicyHint: 'Task memory is accepted automatically; project memory follows this policy (new projects default to auto-accept).',
       viewBoard: 'Status',
       viewProjects: 'Projects',
       projectListTitle: 'Projects',
@@ -1217,7 +1217,7 @@ window.__ModuleLoader__.load({
       const [objective, setObjective] = React.useState(editing?.objective || '');
       const [background, setBackground] = React.useState(editing?.background || '');
       const [workspaceId, setWorkspaceId] = React.useState(editing?.defaultWorkspaceId || '');
-      const [memoryPolicy, setMemoryPolicy] = React.useState(editing?.memoryPolicy || 'hybrid');
+      const [memoryPolicy, setMemoryPolicy] = React.useState(editing?.memoryPolicy || 'auto');
       const [status, setStatus] = React.useState(editing?.status || 'active');
       const [busy, setBusy] = React.useState(false);
       const [error, setError] = React.useState(null);
@@ -1747,10 +1747,10 @@ window.__ModuleLoader__.load({
       const currentProject = projectId === 'all'
         ? null
         : projects.find(function (project) { return project.id === projectId; }) || null;
-      const [policy, setPolicy] = React.useState(currentProject?.memoryPolicy || 'hybrid');
+      const [policy, setPolicy] = React.useState(currentProject?.memoryPolicy || 'auto');
 
       React.useEffect(function () {
-        setPolicy(currentProject?.memoryPolicy || 'hybrid');
+        setPolicy(currentProject?.memoryPolicy || 'auto');
       }, [projectId, currentProject?.memoryPolicy]);
 
       const load = React.useCallback(function () {

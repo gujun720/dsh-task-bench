@@ -173,9 +173,9 @@ Project memory follows `settings_json.memoryPolicy`:
 
 | Policy | Behavior |
 | --- | --- |
-| `hybrid` (default) | Task memory is automatic. Project candidates from extraction and agent tools stay pending; explicit user-authored decision/constraint/convention/fact candidates with confidence ≥ 0.5 can auto-promote. |
-| `auto` | Project candidates auto-promote as well. |
-| `manual` | All project candidates stay pending until reviewed. |
+| `auto` (default) | Task memory is automatic and all project candidates auto-promote. |
+| `hybrid` | Task memory is automatic. Project candidates from extraction and agent tools stay pending; candidates with authority `user`/`system` still auto-promote. |
+| `manual` | Project candidates from extraction and agent tools stay pending; candidates with authority `user`/`system` still auto-promote. |
 
 The Projects & tasks **Memory** dialog shows pending candidates and active items, offers
 Approve/Dismiss on candidates and Archive on active items, and sets the policy for the
@@ -203,7 +203,10 @@ Memory extraction is asynchronous and survives restarts through `memory_jobs`:
 4. The digest goes to the profile's default model with low reasoning effort, purpose
    `task-memory`, and a JSON-only system prompt. The prompt limits the run to four items
    and asks for short titles/bodies, supported claims, and existing memory IDs for
-   `supersedesId`. Malformed or truncated JSON is salvaged item-by-item when possible.
+   `supersedesId`. It also ranks categories (decision/constraint first, then
+   convention/fact/failed_approach, then open_question/artifact/summary) and prefers project
+   scope for shared background, settings, conventions, decisions, and facts. Malformed or
+   truncated JSON is salvaged item-by-item when possible.
 5. Candidates are stored through `createMemoryCandidate` with authority `agent`; task
    candidates promote immediately, project candidates follow the project memory policy.
    On success the session's `memory_sessions.last_seq` advances; on failure the job records
@@ -285,12 +288,17 @@ Each method accepts a JSON object and returns `{ ok: true, value }` or
 | `setProjectMemoryPolicy` | `{ projectId, memoryPolicy }` | Project with `memoryPolicy` |
 | `requestExtraction` | `{ sessionId?, projectId?, taskId? }` | Enqueued/existing job counts; no session ID scans linked sessions |
 | `promoteMemoryCandidate` | `{ candidateId }` | Candidate and created active item |
+| `promotePendingMemoryCandidates` | `{ projectId? }` | Promoted candidates, created item IDs, and affected projects/tasks |
 | `rejectMemoryCandidate` | `{ candidateId }` | Rejected candidate |
 | `archiveMemoryItem` | `{ memoryId }` | Archived item |
 | `memoryStatus` | `{ projectId? }` | Extractor job status and global memory counts |
 
 `requestExtraction` is also reachable through the aliases `extractMemory`,
 `backfillMemory`, and `startBackfill` for older clients.
+
+`promotePendingMemoryCandidates` promotes pending candidates in one transaction and sends one
+memory notification per affected project or task. The current live profile was migrated to
+`auto` and its accumulated pending project candidates were promoted with this method.
 
 The Projects & tasks search box, Task/Project details dialogs, and All projects overview are
 client-side views over the same `snapshot`; they add no HTTP methods. `snapshot` already
@@ -332,10 +340,11 @@ presentation-only and does not stop sessions or DSH schedules.
 
 ## Phase boundary
 
-Phase 3.3 owns the project/task/session ledger, task and project memory, extraction queue,
+Phase 3.4 owns the project/task/session ledger, task and project memory, extraction queue,
 brief injection, review UI, agent tools, the project view, task relations, due dates,
-subagent grouping, automation mapping, project editing/status/archive/delete, and
-task-detail review actions. It does **not** yet include:
+subagent grouping, automation mapping, project editing/status/archive/delete, task-detail
+review actions, and the auto-adopt default with bulk pending promotion. It does **not** yet
+include:
 
 - FTS/vector memory search;
 - a richer project curator beyond exact-title dedupe and explicit `supersedesId`;

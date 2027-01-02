@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0
+
+- Change the default **project memory policy** to `auto` (auto-accept) in `DEFAULT_PROJECT_SETTINGS`, the new-project form, and memory dialog fallbacks. Existing projects can still switch to `hybrid` or `manual`.
+- Migrate all existing projects to `auto` and add `promotePendingMemoryCandidates` to bulk-promote the accumulated pending candidates in one transaction with one memory notification per affected project/task. The current profile's 25 pending project candidates were promoted.
+- Strengthen the extraction prompt with explicit **category and priority guidance**: decision/constraint > convention/fact/failed_approach > open_question/artifact/summary, project scope for shared background/settings/conventions/decisions/facts, and a reminder that project memory has a limited injection budget.
+- Document the auto-adoption default, the bulk promotion API, and the importance ordering.
+- Add tests for default auto policy, auto-promotion, bulk promotion, manual/hybrid behavior, and kind-based importance.
+
 ## 0.10.0
 
 - Add **project status editing** (`active` / `paused` / `completed` / `archived`) to the project edit form, and show project status in the project header, Project details, and All projects cards. The Inbox project cannot be archived.

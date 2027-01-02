@@ -24,7 +24,7 @@ const MEMORY_SCOPES = new Set(['task', 'project']);
 const DEFAULT_PROJECT_SETTINGS = Object.freeze({
   autoTaskFromSession: false,
   completionPolicy: 'agent',
-  memoryPolicy: 'hybrid',
+  memoryPolicy: 'auto',
 });
 
 const TASK_LIFECYCLES = new Set(['planned', 'active', 'review', 'done', 'cancelled']);
@@ -2226,6 +2226,54 @@ export class TaskCore {
     return {
       candidate: this.memoryCandidateView(result.candidate),
       item: this.memoryItemView(result.item),
+    };
+  }
+
+  async promotePendingMemoryCandidates(payload = {}) {
+    const projectId = typeof payload.projectId === 'string' && payload.projectId.trim() !== ''
+      ? payload.projectId.trim()
+      : null;
+    if (projectId && this.getProjectRow(projectId) === null) {
+      throw new TaskCoreError('project_not_found', 'Project was not found');
+    }
+    const rows = projectId
+      ? this.db.prepare(`
+          SELECT id, project_id, task_id FROM memory_candidates
+          WHERE status = 'pending' AND project_id = ?
+          ORDER BY created_at ASC, id ASC
+        `).all(projectId)
+      : this.db.prepare(`
+          SELECT id, project_id, task_id FROM memory_candidates
+          WHERE status = 'pending'
+          ORDER BY created_at ASC, id ASC
+        `).all();
+    const affectedProjects = new Set();
+    const affectedTasks = new Set();
+    const promoted = [];
+    const now = nowMs();
+    this.tx(() => {
+      for (const row of rows) {
+        const fresh = this.getMemoryCandidateRow(row.id);
+        if (!fresh || fresh.status !== 'pending') continue;
+        const item = this.promoteMemoryCandidateRow(fresh, 'system', now);
+        promoted.push({
+          candidateId: fresh.id,
+          memoryId: item?.id ?? null,
+          scope: fresh.scope,
+          projectId: fresh.project_id,
+          taskId: fresh.task_id ?? null,
+        });
+        if (fresh.task_id) affectedTasks.add(fresh.task_id);
+        else affectedProjects.add(fresh.project_id);
+      }
+    });
+    for (const id of affectedProjects) this.notifyMemoryChanged({ projectId: id });
+    for (const id of affectedTasks) this.notifyMemoryChanged({ taskId: id });
+    return {
+      promoted: promoted.length,
+      items: promoted,
+      projects: [...affectedProjects],
+      tasks: [...affectedTasks],
     };
   }
 

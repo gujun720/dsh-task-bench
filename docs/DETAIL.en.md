@@ -40,7 +40,7 @@ tasks and projects in both views.
   chip for creating or linking a task, opening the board, or unlinking from the task.
 - New sessions are assigned to the project inferred from their workspace, but do not create
   a task automatically.
-- The `Memory` toolbar button opens the project/task memory dialog. Pending project candidates can be approved or dismissed, active items can be archived, and a selected project can switch policy (hybrid / auto / manual). Each turn end triggers memory extraction: task memory becomes active immediately, and project memory waits for review by default. `Scan history` queues linked sessions for historical extraction.
+- The `Memory` toolbar button opens the project/task memory dialog. Pending project candidates can be approved or dismissed, active items can be archived, and a selected project can switch policy (auto / hybrid / manual). Each turn end triggers memory extraction: task memory becomes active immediately, and project memory auto-adopts by default; new projects also default to auto. `Scan history` queues linked sessions for historical extraction.
 - When a session is linked, starts, or its task/memory changes, a compact Task Core snapshot is injected into root sessions. The same revision is injected once; subagents are skipped.
 - Agents can use `task_update` to inspect context, create tasks, link/unlink sessions, update tasks, submit review, complete, reopen, or cancel, and `task_memory` to list, search, or add task/project memory.
 - The first start imports historical sessions from metadata only: one task per root
@@ -48,11 +48,12 @@ tasks and projects in both views.
   LLM.
 - Execution Center's button is now `+ New session`; task creation lives in Projects & tasks.
 
-Phase 3.3 adds project status editing, archive/unarchive, the Show archived filter, and
-project deletion on top of the Phase 3.2 project editing and review actions. Memory search is
-still lightweight text matching; task relations are a list editor with no visual graph and
-cannot cross projects; a richer project curator, memory editing/pinning, and task-level
-cancelled/archived views are not implemented.
+Phase 3.4 changes the default project memory policy to auto-adopt, migrates existing projects
+to auto with the pending candidates promoted, and prioritizes categories and importance in
+the extraction prompt, on top of the Phase 3.3 project status, archive, and deletion work.
+Memory search is still lightweight text matching; task relations are a list editor with no
+visual graph and cannot cross projects; a richer project curator, memory editing/pinning, and
+task-level cancelled/archived views are not implemented.
 
 ## Behaviour
 
@@ -63,7 +64,7 @@ cancelled/archived views are not implemented.
 - Desktop: Pending on the left, Running on the right, both columns equal height. Narrow screens: Pending first, then Running; an empty pending section collapses to one compact line.
 - `+ New session` opens a blank session in the current/recent workspace.
 - Memory extraction is triggered by session `turn/end` and runs through the `memory_jobs` queue; linking/starting sessions and task-field changes can also enqueue extraction. It uses the profile default model with low reasoning effort.
-- Task memory is immediate; project memory waits for review under `hybrid`, auto-adopts under `auto`, and requires review under `manual`.
+- Task memory is immediate; project memory auto-adopts by default, and can be switched to `hybrid` (project candidates need review) or `manual` (all require review). Extraction prioritizes decision/constraint, then convention/fact/failed_approach, then open_question/artifact/summary; a task brief loads at most 10 project items and 6 task items.
 - Search, Task/Project details, and the All projects overview are computed client-side from the same `snapshot` and add no Host API; the search term is not persisted.
 - Editing a project calls `updateProject` and refreshes related session briefs. In a session, telling the agent to call `task_update` `submit_review` when done moves the task to In review; accept and send-back remain user actions.
 - Project status and the `Show archived` filter are computed client-side from `snapshot`; archiving only affects presentation and does not stop sessions, tasks, or DSH schedules. Deleting a project calls `deleteProject`, moves tasks/sessions to Inbox, and cleans up project-level data.

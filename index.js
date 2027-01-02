@@ -100,6 +100,8 @@ async function dispatch(core, memory, automations, method, payload) {
       return await core.searchMemory(payload);
     case 'promoteMemoryCandidate':
       return await core.promoteMemoryCandidate(payload);
+    case 'promotePendingMemoryCandidates':
+      return await core.promotePendingMemoryCandidates(payload);
     case 'rejectMemoryCandidate':
       return await core.rejectMemoryCandidate(payload);
     case 'archiveMemoryItem':

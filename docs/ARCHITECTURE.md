@@ -183,10 +183,14 @@ transcript. The extraction queue is durable in `memory_jobs`:
   debounce; `requestExtraction` or Projects & tasks **Scan history** enqueues jobs directly.
 - The service drains jobs sequentially, builds a bounded digest from new human/assistant
   messages and a tool-call summary, and calls the profile's default model with low
-  reasoning effort.
+  reasoning effort. The extraction prompt ranks categories (decision/constraint first, then
+  convention/fact/failed_approach, then open_question/artifact/summary) and prefers project
+  scope for shared background, settings, conventions, decisions, and facts.
 - Task candidates promote immediately. Project candidates follow the project memory
-  policy (`hybrid`/`auto`/`manual`). Exact-title duplicates are skipped and explicit
-  `supersedesId` links mark old items superseded.
+  policy, which defaults to `auto` (`hybrid`/`manual` are still available).
+  Exact-title duplicates are skipped and explicit `supersedesId` links mark old items
+  superseded. `promotePendingMemoryCandidates` bulk-promotes pending candidates in one
+  transaction with one memory notification per affected project or task.
 - `buildTaskBrief` and `buildProjectBrief` produce bounded snapshots. The service injects
   one into a root agent when it is created, when its session is linked/changed, after an
   extraction job, or when active memory changes. `session_briefs` stores the last

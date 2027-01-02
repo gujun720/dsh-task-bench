@@ -45,9 +45,20 @@ Return one JSON object only, with no Markdown fence:
   ]
 }
 Rules:
-- Prefer project scope for knowledge that should apply across tasks in the project.
+- Choose the most specific kind. Importance for later retrieval follows this order:
+  - decision: a chosen approach, architecture, or tradeoff with lasting impact (highest).
+  - constraint: a hard requirement, limit, setting, or rule future work must respect (highest).
+  - convention: a naming, workflow, or style convention for the project (medium).
+  - fact: durable background, environment, or verified context (medium).
+  - failed_approach: an attempted approach that failed or was rejected (medium).
+  - open_question: an unresolved decision or unknown (low).
+  - artifact: a file, output, or reference worth revisiting (low).
+  - summary: use only when no other kind fits (low).
+- Prefer project scope for shared background, constraints/settings, conventions, decisions, and facts.
 - Use task scope only for details specific to the current task.
+- Prioritize decision and constraint over convention/fact, and those over open_question/artifact/summary. Project memory has a limited injection budget, so include only high-signal items a future task would need.
 - Never repeat items that are already present; if an item changes, set supersedesId to the existing id.
+- Do not store trivial progress, one-off notes, or transient state.
 - Return at most ${MAX_ITEMS_PER_RUN} items. If there is nothing durable, return {"summary":"","items":[]}.
 - Keep each title under 100 characters and each body under 400 characters.
 - Only include claims supported by the session excerpt or the explicitly provided task/project metadata.`;
