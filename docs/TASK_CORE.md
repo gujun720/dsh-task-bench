@@ -266,7 +266,8 @@ Each method accepts a JSON object and returns `{ ok: true, value }` or
 | --- | --- | --- |
 | `snapshot` | `{ refresh?: boolean }` | Projects, tasks, relations, automations, session options, lifecycle counts, memory counts, bootstrap state |
 | `sessionInfo` | `{ sessionId }` | Session, project, linked task, role |
-| `createProject` | `{ name, objective?, background?, workspaceId? }` | Project |
+| `createProject` | `{ name, objective?, background?, workspaceId?, memoryPolicy? }` | Project |
+| `updateProject` | `{ projectId, name?, objective?, background?, workspaceId?, memoryPolicy? }` | Project after update |
 | `createTask` | `{ projectId?, workspaceId?, title, goal?, acceptance?, startNow? }` | Task and optional session |
 | `updateTask` | `{ taskId, title?, goal?, acceptance?, projectId?, ... }` | Task |
 | `taskAction` | `{ taskId, action }` | Task after a lifecycle/review action; HTTP forces the user actor |
@@ -294,6 +295,13 @@ The Projects & tasks search box, Task/Project details dialogs, and All projects 
 client-side views over the same `snapshot`; they add no HTTP methods. `snapshot` already
 carries tasks, projects, relations, automations, session options, counts, and memory state.
 
+`updateProject` edits a project's name, objective, background, default workspace, and memory
+policy. A default-workspace change removes the old `project_workspaces` mapping for that
+project, adds the new mapping, and fails with `workspace_already_mapped` if the target
+workspace belongs to another project. Existing tasks and sessions are not moved. A project
+update notifies `MemoryService` so linked session briefs refresh. Project deletion and
+archiving are not implemented.
+
 ## Session rules
 
 - A session has at most one task link; its role is `primary` for a normal session and
@@ -313,9 +321,10 @@ carries tasks, projects, relations, automations, session options, counts, and me
 
 ## Phase boundary
 
-Phase 3 owns the project/task/session ledger, task and project memory, extraction queue,
+Phase 3.2 owns the project/task/session ledger, task and project memory, extraction queue,
 brief injection, review UI, agent tools, the project view, task relations, due dates,
-subagent grouping, and automation mapping. It does **not** yet include:
+subagent grouping, automation mapping, project editing, and task-detail review actions.
+It does **not** yet include:
 
 - FTS/vector memory search;
 - a richer project curator beyond exact-title dedupe and explicit `supersedesId`;

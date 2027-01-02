@@ -72,9 +72,14 @@ views and shows match counts. Timeline rows, Status task titles, the `Details` b
 project chips, relation names, and automation linked tasks open `TaskDetailDialog` or
 `ProjectDetailDialog`; the project list's `All projects` entry renders an overview of every
 project with objective, background, lifecycle counts, memory policy, automation count, and
-task previews. The project header has a `Project details` button. These dialogs read the
-existing `snapshot`; no Host API is added, and the search term is not persisted. Only the view
-choice is stored in localStorage.
+task previews. The project list stays visible in the overview and a `Back to project` button
+returns to the previous project. The project header, Project details, and All projects cards
+open `NewProjectDialog` in edit mode (`updateProject`), covering name, objective, background,
+default workspace, and memory policy. `TaskDetailDialog` also exposes the lifecycle actions
+appropriate to the current state (Submit for review, Complete, Accept, Send back, Reopen) and
+a hint that agents can call `task_update` `submit_review` from a session. Except for
+`updateProject`, these views read the existing `snapshot`; the search term is not persisted.
+Only the view choice is stored in localStorage.
 
 ## Data flow
 
@@ -121,7 +126,7 @@ extraction after import is handled separately by the Memory service.
 
 The Host registers authenticated `POST` routes at `/task-core/<method>` and
 `/app/task-core/<method>`. The browser calls `snapshot`, `sessionInfo`, `createProject`,
-`createTask`, `updateTask`, `taskAction`, `startTask`, `createTaskFromSession`,
+`updateProject`, `createTask`, `updateTask`, `taskAction`, `startTask`, `createTaskFromSession`,
 `linkSession`, `unlinkSession`, `addTaskRelation`, `removeTaskRelation`, `syncAutomations`,
 the memory review methods, and `requestExtraction`.
 `startTask` uses `sessionController.create()` and links the resulting session before the
@@ -133,6 +138,8 @@ user actor. Linking an existing session to a planned task activates it; removing
 session from an active task returns it to planned. Moving a task updates linked sessions,
 task-scoped memory, and drops relations to tasks outside the new project. `buildTaskBrief`
 includes relation lines, so the agent sees dependencies, parents, children, and related tasks.
+`updateProject` edits name/objective/background/default workspace/memory policy, updates the
+`project_workspaces` mapping, and notifies MemoryService so linked session briefs refresh.
 
 ## Automation service
 

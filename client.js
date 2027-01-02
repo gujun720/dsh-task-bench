@@ -246,6 +246,7 @@ window.__ModuleLoader__.load({
       taskBoard: '任务和项目',
       taskBoardSubtitle: '{total} 个任务 · {planned} 待开始 · {active} 进行中 · {review} 待验收 · {done} 已完结',
       newProject: '新建项目',
+      editProject: '编辑项目',
       newBoardTask: '新建任务',
       allProjects: '全部项目',
       project: '项目',
@@ -275,6 +276,7 @@ window.__ModuleLoader__.load({
       taskBoardImportedHint: '已导入 {n} 个历史任务',
       startFailed: '启动任务失败',
       taskMoved: '已移动到项目：{project}',
+      projectUpdated: '项目已更新',
       createFailed: '创建失败',
       linkFailed: '关联失败',
       updateFailed: '操作失败',
@@ -353,6 +355,7 @@ window.__ModuleLoader__.load({
       projectTimeline: '时间线',
       projectTimelineHint: '按任务创建/截止日期排列',
       projectOverviewHint: '查看所有项目的目标、背景、进度和自动化',
+      backToProject: '返回项目',
       projectDetail: '项目详情',
       taskDetail: '任务详情',
       details: '详情',
@@ -365,6 +368,7 @@ window.__ModuleLoader__.load({
       taskNoGoal: '未填写任务目的',
       taskNoAcceptance: '未填写验收标准',
       taskDetailNoRelations: '这个任务还没有关系',
+      reviewHint: '提交验收后任务进入待验收；Agent 也可以在会话中调用 task_update 的 submit_review。验收和退回由你确认。',
       manageSessions: '管理会话',
       reviewLabel: '验收',
       reviewUnreviewed: '未验收',
@@ -474,6 +478,7 @@ window.__ModuleLoader__.load({
       taskBoard: 'Projects & tasks',
       taskBoardSubtitle: '{total} tasks · {planned} planned · {active} in progress · {review} in review · {done} done',
       newProject: 'New project',
+      editProject: 'Edit project',
       newBoardTask: 'New task',
       allProjects: 'All projects',
       project: 'Project',
@@ -503,6 +508,7 @@ window.__ModuleLoader__.load({
       taskBoardImportedHint: '{n} historical tasks imported',
       startFailed: 'Could not start the task',
       taskMoved: 'Moved to project: {project}',
+      projectUpdated: 'Project updated',
       createFailed: 'Could not create',
       linkFailed: 'Could not link',
       updateFailed: 'Could not update',
@@ -581,6 +587,7 @@ window.__ModuleLoader__.load({
       projectTimeline: 'Timeline',
       projectTimelineHint: 'Ordered by task created or due date',
       projectOverviewHint: "Overview of every project's objective, background, progress, and automations",
+      backToProject: 'Back to project',
       projectDetail: 'Project details',
       taskDetail: 'Task details',
       details: 'Details',
@@ -593,6 +600,7 @@ window.__ModuleLoader__.load({
       taskNoGoal: 'No task goal',
       taskNoAcceptance: 'No acceptance criteria',
       taskDetailNoRelations: 'No relations for this task yet',
+      reviewHint: 'Submitting moves the task to In review. Agents can also call task_update submit_review from a session; accept and send-back are yours to confirm.',
       manageSessions: 'Manage sessions',
       reviewLabel: 'Review',
       reviewUnreviewed: 'Not reviewed',
@@ -1163,10 +1171,12 @@ window.__ModuleLoader__.load({
 
     function NewProjectDialog(props) {
       const t = translate;
-      const [name, setName] = React.useState('');
-      const [objective, setObjective] = React.useState('');
-      const [background, setBackground] = React.useState('');
-      const [workspaceId, setWorkspaceId] = React.useState('');
+      const editing = props.project || null;
+      const [name, setName] = React.useState(editing?.name || '');
+      const [objective, setObjective] = React.useState(editing?.objective || '');
+      const [background, setBackground] = React.useState(editing?.background || '');
+      const [workspaceId, setWorkspaceId] = React.useState(editing?.defaultWorkspaceId || '');
+      const [memoryPolicy, setMemoryPolicy] = React.useState(editing?.memoryPolicy || 'hybrid');
       const [busy, setBusy] = React.useState(false);
       const [error, setError] = React.useState(null);
       const workspaces = props.workspaces || [];
@@ -1180,13 +1190,18 @@ window.__ModuleLoader__.load({
         setBusy(true);
         setError(null);
         try {
-          const project = await coreCall('createProject', {
+          const payload = {
             name: name.trim(),
             objective: objective.trim(),
             background: background.trim(),
             workspaceId: workspaceId || null,
-          });
-          props.onCreated(project);
+            memoryPolicy,
+          };
+          const project = editing
+            ? await coreCall('updateProject', { projectId: editing.id, ...payload })
+            : await coreCall('createProject', payload);
+          if (typeof props.onSaved === 'function') props.onSaved(project);
+          else props.onCreated(project);
         } catch (err) {
           setError(err);
         } finally {
@@ -1195,12 +1210,18 @@ window.__ModuleLoader__.load({
       }
 
       return h(CoreDialog, {
-        title: t('newProject'),
+        title: editing ? t('editProject') : t('newProject'),
         onClose: props.onClose,
         Portal: props.Portal,
         footer: [
           h('button', { type: 'button', className: 'tb-btn', key: 'cancel', onClick: props.onClose }, t('cancel')),
-          h('button', { type: 'button', className: 'tb-btn tb-btn-primary', key: 'create', disabled: busy, onClick: submit }, t('createProject')),
+          h('button', {
+            type: 'button',
+            className: 'tb-btn tb-btn-primary',
+            key: 'save',
+            disabled: busy,
+            onClick: submit,
+          }, editing ? t('save') : t('createProject')),
         ],
       },
         h('div', { className: 'tb-field' },
@@ -1241,6 +1262,19 @@ window.__ModuleLoader__.load({
               return h('option', { value: workspace.workspaceId, key: workspace.workspaceId }, workspace.title || workspace.path || workspace.workspaceId);
             })
           )
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('memoryPolicyLabel')),
+          h('select', {
+            className: 'tb-select',
+            value: memoryPolicy,
+            onChange: function (event) { setMemoryPolicy(event.target.value); },
+          },
+            h('option', { value: 'hybrid' }, t('memoryPolicyHybrid')),
+            h('option', { value: 'auto' }, t('memoryPolicyAuto')),
+            h('option', { value: 'manual' }, t('memoryPolicyManual'))
+          ),
+          h('span', { className: 'tb-note' }, t('memoryPolicyHint'))
         ),
         error ? h('div', { className: 'tb-error' }, String(error.message || error)) : null
       );
@@ -1878,7 +1912,14 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'tb-project-overview' },
         h('div', { className: 'tb-project-overview-head' },
           h('h2', { className: 'tb-project-title' }, t('allProjects')),
-          h('span', { className: 'tb-project-section-hint' }, t('projectOverviewHint'))
+          h('span', { className: 'tb-project-section-hint' }, t('projectOverviewHint')),
+          props.previousProjectId
+            ? h('button', {
+              type: 'button',
+              className: 'tb-btn',
+              onClick: function () { props.onSelectProject(props.previousProjectId); },
+            }, t('backToProject'))
+            : null
         ),
         h('div', { className: 'tb-project-overview-list' }, projects.map(function (project) {
           const projectTasks = tasks.filter(function (task) { return task.projectId === project.id; });
@@ -1904,11 +1945,18 @@ window.__ModuleLoader__.load({
                 onClick: function () { props.onSelectProject(project.id); },
               }, project.name),
               h('span', { className: 'tb-project-total' }, projectTaskCountLabel(t, counts.total ?? projectTasks.length)),
-              h('button', {
-                type: 'button',
-                className: 'tb-btn',
-                onClick: function () { props.onOpenProjectDetail(project.id); },
-              }, t('projectDetail'))
+              h('div', { className: 'tb-project-overview-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'tb-btn',
+                  onClick: function () { props.onEditProject(project.id); },
+                }, t('edit')),
+                h('button', {
+                  type: 'button',
+                  className: 'tb-btn',
+                  onClick: function () { props.onOpenProjectDetail(project.id); },
+                }, t('projectDetail'))
+              )
             ),
             h('div', { className: 'tb-project-stats' },
               ['planned', 'active', 'review', 'done'].map(function (lifecycle) {
@@ -1986,6 +2034,12 @@ window.__ModuleLoader__.load({
         onClose: props.onClose,
         footer: [
           h('button', { type: 'button', className: 'tb-btn', key: 'close', onClick: props.onClose }, t('close')),
+          h('button', {
+            type: 'button',
+            className: 'tb-btn',
+            key: 'edit',
+            onClick: function () { props.onEditProject(project.id); },
+          }, t('editProject')),
           h('button', {
             type: 'button',
             className: 'tb-btn tb-btn-primary',
@@ -2122,6 +2176,45 @@ window.__ModuleLoader__.load({
       const primarySessions = (task.sessions || []).filter(function (session) { return session.role === 'primary'; });
       const subagents = (task.sessions || []).filter(function (session) { return session.role === 'subagent'; });
       const review = task.reviewState ? reviewStateLabel(t, task.reviewState) : '';
+      const reviewActions = [];
+      if (task.lifecycle === 'active' && primarySessions.length > 0) {
+        reviewActions.push(h('button', {
+          type: 'button',
+          className: 'tb-btn tb-btn-primary',
+          key: 'submit_review',
+          onClick: function () { props.onAction('submit_review'); },
+        }, t('submitReview')));
+      }
+      if (task.lifecycle === 'active') {
+        reviewActions.push(h('button', {
+          type: 'button',
+          className: 'tb-btn',
+          key: 'complete',
+          onClick: function () { props.onAction('complete'); },
+        }, t('complete')));
+      }
+      if (task.lifecycle === 'review') {
+        reviewActions.push(h('button', {
+          type: 'button',
+          className: 'tb-btn tb-btn-primary',
+          key: 'accept',
+          onClick: function () { props.onAction('accept'); },
+        }, t('accept')));
+        reviewActions.push(h('button', {
+          type: 'button',
+          className: 'tb-btn',
+          key: 'reject',
+          onClick: function () { props.onAction('reject'); },
+        }, t('sendBack')));
+      }
+      if (task.lifecycle === 'done' || task.lifecycle === 'cancelled') {
+        reviewActions.push(h('button', {
+          type: 'button',
+          className: 'tb-btn',
+          key: 'reopen',
+          onClick: function () { props.onAction('reopen'); },
+        }, t('reopen')));
+      }
       return h(CoreDialog, {
         title: t('taskDetail'),
         Portal: props.Portal,
@@ -2155,6 +2248,12 @@ window.__ModuleLoader__.load({
             task.updatedAt ? h('span', null, t('timelineUpdated', { date: formatDateValue(task.updatedAt) })) : null
           )
         ),
+        reviewActions.length > 0
+          ? h('div', { className: 'tb-detail-section' },
+            h('div', { className: 'tb-detail-actions' }, reviewActions),
+            h('div', { className: 'tb-note' }, t('reviewHint'))
+          )
+          : null,
         h('div', { className: 'tb-detail-section' },
           h('h4', { className: 'tb-detail-section-title' }, t('taskGoal')),
           task.goal
@@ -2343,29 +2442,16 @@ window.__ModuleLoader__.load({
         }
       }
 
-      if (selectedProjectId === 'all') {
-        return h(ProjectOverview, {
-          projects,
-          tasks,
-          automations,
-          onSelectProject: props.onSelectProject,
-          onOpenProjectDetail: props.onOpenProjectDetail,
-          onOpenTask: props.onOpenTask,
-        });
-      }
-
-      if (!project) {
-        return h('div', { className: 'tb-project-empty' }, searchQuery ? t('searchNoResults') : t('projectNoTasks'));
-      }
-
-      const counts = project.taskCounts || {
-        total: projectTasks.length,
-        planned: 0,
-        active: 0,
-        review: 0,
-        done: 0,
-        cancelled: 0,
-      };
+      const counts = project
+        ? (project.taskCounts || {
+          total: projectTasks.length,
+          planned: 0,
+          active: 0,
+          review: 0,
+          done: 0,
+          cancelled: 0,
+        })
+        : { total: 0, planned: 0, active: 0, review: 0, done: 0, cancelled: 0 };
       const allTaskCount = projects.reduce(function (sum, item) {
         const total = item.taskCounts?.total;
         return sum + (Number.isFinite(total)
@@ -2398,7 +2484,24 @@ window.__ModuleLoader__.load({
             );
           })
         ),
-        h('section', { className: 'tb-project-main' },
+        selectedProjectId === 'all'
+          ? h('section', { className: 'tb-project-main' },
+            h(ProjectOverview, {
+              projects,
+              tasks,
+              automations,
+              previousProjectId: props.previousProjectId,
+              onSelectProject: props.onSelectProject,
+              onEditProject: props.onEditProject,
+              onOpenProjectDetail: props.onOpenProjectDetail,
+              onOpenTask: props.onOpenTask,
+            })
+          )
+          : !project
+            ? h('section', { className: 'tb-project-main' },
+              h('div', { className: 'tb-project-empty' }, searchQuery ? t('searchNoResults') : t('projectNoTasks'))
+            )
+            : h('section', { className: 'tb-project-main' },
           h('header', { className: 'tb-project-header' },
             h('div', { className: 'tb-project-header-top' },
               h('div', { className: 'tb-project-title-wrap' },
@@ -2408,7 +2511,12 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'tb-btn',
                   onClick: function () { props.onOpenProjectDetail(project.id); },
-                }, t('projectDetail'))
+                }, t('projectDetail')),
+                h('button', {
+                  type: 'button',
+                  className: 'tb-btn',
+                  onClick: function () { props.onEditProject(project.id); },
+                }, t('edit'))
               ),
               h('div', { className: 'tb-project-stats' },
                 ['planned', 'active', 'review', 'done'].map(function (lifecycle) {
@@ -2624,6 +2732,7 @@ window.__ModuleLoader__.load({
         }
       });
       const [selectedProjectId, setSelectedProjectId] = React.useState(null);
+      const [lastProjectId, setLastProjectId] = React.useState(null);
       const [dialog, setDialog] = React.useState(null);
       const [notice, setNotice] = React.useState(null);
       const noticeTimer = React.useRef(null);
@@ -2702,6 +2811,11 @@ window.__ModuleLoader__.load({
       function openProjectDetail(projectId) {
         if (!projectId) return;
         setDialog({ type: 'projectDetail', projectId });
+      }
+
+      function openProjectEdit(projectId) {
+        if (!projectId) return;
+        setDialog({ type: 'editProject', projectId });
       }
 
       async function startTask(task) {
@@ -2809,6 +2923,12 @@ window.__ModuleLoader__.load({
       const detailProject = dialog?.type === 'projectDetail'
         ? projects.find(function (project) { return project.id === dialog.projectId; }) || null
         : null;
+      const editingProject = dialog?.type === 'editProject'
+        ? projects.find(function (project) { return project.id === dialog.projectId; }) || null
+        : null;
+      React.useEffect(function () {
+        if (projectViewId && projectViewId !== 'all') setLastProjectId(projectViewId);
+      }, [projectViewId]);
       const counts = snapshot?.counts?.byLifecycle || { planned: 0, active: 0, review: 0, done: 0, cancelled: 0 };
       const pendingMemory = snapshot?.memory?.pendingCandidates ?? 0;
 
@@ -2914,10 +3034,12 @@ window.__ModuleLoader__.load({
             relations,
             automations,
             selectedProjectId: projectViewId,
+            previousProjectId: lastProjectId,
             searchQuery,
             onSelectProject: setSelectedProjectId,
             onOpenTask: openTaskDetail,
             onOpenProjectDetail: openProjectDetail,
+            onEditProject: openProjectEdit,
             onAddRelation: addRelation,
             onRemoveRelation: removeRelation,
             onOpenSession: openSessionById,
@@ -3087,6 +3209,7 @@ window.__ModuleLoader__.load({
             onOpenSession: openSessionById,
             onOpenProject: openProject,
             onOpenTask: openTaskDetail,
+            onAction: function (action) { void taskAction(detailTask, action); },
           })
           : null,
         dialog?.type === 'projectDetail' && detailProject
@@ -3099,7 +3222,21 @@ window.__ModuleLoader__.load({
             automations,
             onClose: function () { setDialog(null); },
             onOpenProject: openProject,
+            onEditProject: openProjectEdit,
             onOpenTask: openTaskDetail,
+          })
+          : null,
+        dialog?.type === 'editProject' && editingProject
+          ? h(NewProjectDialog, {
+            Portal,
+            project: editingProject,
+            workspaces: workspaces(),
+            onClose: function () { setDialog(null); },
+            onSaved: async function () {
+              setDialog(null);
+              await load(false);
+              showNotice(t('projectUpdated'));
+            },
           })
           : null,
         notice ? h('div', { className: 'tb-toast', role: 'status' }, notice) : null
@@ -3505,7 +3642,9 @@ window.__ModuleLoader__.load({
       '.tb-project-overview-card{background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:14px;padding:13px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}',
       '.tb-project-overview-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
       '.tb-project-overview-title{font-size:14px;font-weight:650;line-height:1.3;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}',
-      '.tb-project-overview-card-head .tb-btn{margin-left:auto;padding:4px 8px;font-size:11px}',
+      '.tb-project-overview-actions{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}',
+      '.tb-project-overview-actions .tb-btn{padding:4px 8px;font-size:11px}',
+      '.tb-project-overview-head .tb-btn{margin-left:auto;padding:4px 9px;font-size:11.5px}',
       '.tb-project-overview-tasks{display:flex;flex-direction:column;gap:4px;margin-top:2px}',
       '.tb-project-overview-task{display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:0;background:transparent;color:var(--dsw-alias-label-primary);padding:3px 0;font:inherit;font-size:11.5px;cursor:pointer;min-width:0}',
       '.tb-project-overview-task:hover{color:var(--dsw-alias-brand-primary)}',
@@ -3520,6 +3659,8 @@ window.__ModuleLoader__.load({
       '.tb-detail-section-title{font-size:12px;font-weight:650;margin:0;color:var(--dsw-alias-label-secondary)}',
       '.tb-detail-section-hint{font-size:10.5px;color:var(--dsw-alias-label-tertiary)}',
       '.tb-detail-text{font-size:12.5px;line-height:1.55;color:var(--dsw-alias-label-primary);white-space:pre-wrap;word-break:break-word}',
+      '.tb-detail-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}',
+      '.tb-detail-actions .tb-btn{padding:5px 10px;font-size:11.5px}',
       '.tb-detail-task-list{display:flex;flex-direction:column;gap:5px}',
       '.tb-detail-task-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;text-align:left;border:1px solid var(--dsw-alias-border-l2);border-radius:9px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:7px 9px;font:inherit;font-size:12px;cursor:pointer}',
       '.tb-detail-task-row:hover{background:var(--dsw-alias-interactive-bg-hover);border-color:var(--dsw-alias-border-l3)}',

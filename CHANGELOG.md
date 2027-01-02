@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0
+
+- Add **project editing** (`updateProject`): change name, objective, background, default workspace, and memory policy from the project header, Project details, or All projects cards. Project edits refresh related session briefs; workspace changes update `project_workspaces` and reject a workspace already mapped to another project.
+- Keep the **project list visible** in the All projects overview and add a `Back to project` button that returns to the previous project; clicking a project in the list works as before.
+- Add **review actions to Task details**: Submit for review, Complete, Accept, Send back, and Reopen appear for the current lifecycle, together with a hint that agents can call `task_update` `submit_review` from a session.
+- Allow `createProject` to accept a memory policy, and expose the policy in the project form.
+- Update README, architecture, detail pages, and `docs/TASK_CORE.md` for Phase 3.2.
+
 ## 0.8.0
 
 - Add a **search box** to Projects & tasks. It filters tasks by title, goal, acceptance, and session titles, and projects by name, objective, and background; it applies in both Status and Projects views and reports match counts.

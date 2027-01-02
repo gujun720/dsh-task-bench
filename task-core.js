@@ -1195,6 +1195,18 @@ export class TaskCore {
     const workspaceId = typeof payload.workspaceId === 'string' && payload.workspaceId.trim() !== ''
       ? payload.workspaceId.trim()
       : null;
+    const settings = {
+      ...(payload.settings && typeof payload.settings === 'object' && !Array.isArray(payload.settings)
+        ? payload.settings
+        : {}),
+    };
+    if (payload.memoryPolicy !== undefined) {
+      const policy = clampText(payload.memoryPolicy, 20);
+      if (!['hybrid', 'manual', 'auto'].includes(policy)) {
+        throw new TaskCoreError('invalid_request', 'Unknown memory policy');
+      }
+      settings.memoryPolicy = policy;
+    }
 
     if (workspaceId !== null) {
       let workspace = null;
@@ -1224,7 +1236,7 @@ export class TaskCore {
         clampText(payload.objective, 4000),
         clampText(payload.background, 16000),
         workspaceId,
-        projectSettings(payload.settings),
+        projectSettings(settings),
         now,
         now,
       );
@@ -1236,6 +1248,84 @@ export class TaskCore {
       }
     });
     return this.projectView(this.getProjectRow(id));
+  }
+
+  async updateProject(payload = {}) {
+    const projectId = typeof payload.projectId === 'string' ? payload.projectId.trim() : '';
+    if (!projectId) throw new TaskCoreError('invalid_request', 'projectId is required');
+    const project = this.getProjectRow(projectId);
+    if (!project) throw new TaskCoreError('project_not_found', 'Project was not found');
+
+    const name = payload.name !== undefined ? clampText(payload.name, 200) : project.name;
+    if (!name) throw new TaskCoreError('invalid_request', 'Project name is required');
+    const objective = payload.objective !== undefined ? clampText(payload.objective, 4000) : project.objective;
+    const background = payload.background !== undefined ? clampText(payload.background, 16000) : project.background;
+
+    let workspaceId = project.default_workspace_id ?? null;
+    const workspaceChanged = payload.workspaceId !== undefined;
+    if (workspaceChanged) {
+      workspaceId = typeof payload.workspaceId === 'string' && payload.workspaceId.trim() !== ''
+        ? payload.workspaceId.trim()
+        : null;
+      if (workspaceId !== null) {
+        let workspace = null;
+        try {
+          const list = typeof this.workspaceRegistry?.list === 'function' ? await this.workspaceRegistry.list() : [];
+          workspace = list.find(item => item.id === workspaceId) ?? null;
+        } catch {
+          workspace = null;
+        }
+        if (workspace === null) throw new TaskCoreError('workspace_not_found', 'Workspace was not found');
+      }
+    }
+
+    const settings = { ...parseProjectSettings(project.settings_json) };
+    if (payload.memoryPolicy !== undefined) {
+      const policy = clampText(payload.memoryPolicy, 20);
+      if (!['hybrid', 'manual', 'auto'].includes(policy)) {
+        throw new TaskCoreError('invalid_request', 'Unknown memory policy');
+      }
+      settings.memoryPolicy = policy;
+    }
+
+    const now = nowMs();
+    this.tx(() => {
+      if (workspaceChanged) {
+        if (project.default_workspace_id && project.default_workspace_id !== workspaceId) {
+          this.db.prepare(`
+            DELETE FROM project_workspaces WHERE workspace_id = ? AND project_id = ?
+          `).run(project.default_workspace_id, projectId);
+        }
+        if (workspaceId !== null) {
+          const mapped = this.db.prepare('SELECT project_id FROM project_workspaces WHERE workspace_id = ?').get(workspaceId);
+          if (mapped && mapped.project_id !== projectId) {
+            throw new TaskCoreError('workspace_already_mapped', 'This workspace already belongs to another project');
+          }
+          if (!mapped) {
+            this.db.prepare(`
+              INSERT INTO project_workspaces (workspace_id, project_id, created_at)
+              VALUES (?, ?, ?)
+            `).run(workspaceId, projectId, now);
+          }
+        }
+      }
+      this.db.prepare(`
+        UPDATE projects
+        SET name = ?, objective = ?, background = ?, default_workspace_id = ?, settings_json = ?, updated_at = ?
+        WHERE id = ?
+      `).run(
+        name,
+        objective,
+        background,
+        workspaceId,
+        JSON.stringify(settings),
+        now,
+        projectId,
+      );
+    });
+
+    this.notifyMemoryChanged({ projectId });
+    return this.projectView(this.getProjectRow(projectId));
   }
 
   async resolveProjectId(projectId) {

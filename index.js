@@ -70,6 +70,8 @@ async function dispatch(core, memory, automations, method, payload) {
       return await core.sessionInfo(payload.sessionId);
     case 'createProject':
       return await core.createProject(payload);
+    case 'updateProject':
+      return await core.updateProject(payload);
     case 'createTask':
       return await core.createTask(payload);
     case 'updateTask':

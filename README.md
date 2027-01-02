@@ -39,18 +39,19 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 
 - **四列**：`待开始 / 进行中 / 待验收 / 已完结`。待开始表示任务已创建但还没有主会话；进行中表示已有主会话在工作；待验收表示交付等待你确认；已完结表示已验收或已直接完成。
 - **新建项目 / 新建任务**：在任务和项目顶栏创建；新任务可以保存为待开始，也可以直接创建并启动 Session。
+- **项目编辑**：项目头部、项目详情和“全部项目”卡片都有编辑入口，可以修改项目名称、目标、背景、默认工作区和记忆策略；保存后项目视图和任务卡立即更新，并刷新相关会话的 Task Core Brief。
 - **编辑任务**：任务卡上的 `编辑` 可以修改标题、目标、验收标准、截止日期和所属项目；移动项目后，任务关联的 Session 也归入新项目。
 - **状态 / 项目视图**：顶栏可切换“状态”和“项目”。状态视图是原来的四列任务视图；项目视图左侧是项目列表，右侧是项目目标/背景、任务时间线、任务关系和自动化任务。
 - **搜索**：工具栏搜索框同时筛选任务和项目，匹配任务标题、目标、验收标准、会话标题和项目名称/目标/背景；状态和项目视图都会生效，并显示匹配数量。
 - **时间线**：项目视图按截止日期（没有则按创建/完成时间）排列任务，显示创建、截止、完成和主会话数量；任务卡上可以直接设置或清除截止日期。
-- **详情与点击**：项目视图的时间线任务整行可点击并打开任务详情；项目头部有“项目详情”按钮，显示项目目标/背景、任务列表、任务关系和自动化。状态视图的任务卡标题、“详情”按钮以及任务卡上的项目标签都可点击；任务详情里的项目标签、会话、关系名称和自动化任务也可继续进入对应对象。
-- **全部项目**：项目视图左侧新增“全部项目”入口，展示每个项目的目标、背景、生命周期统计、记忆策略、自动化数量和任务预览，并可直接打开项目详情。
+- **详情与点击**：项目视图的时间线任务整行可点击并打开任务详情；项目头部有“项目详情”按钮，显示项目目标/背景、任务列表、任务关系和自动化。状态视图的任务卡标题、“详情”按钮以及任务卡上的项目标签都可点击；任务详情里的项目标签、会话、关系名称和自动化任务也可继续进入对应对象。任务详情还会按当前状态显示提交验收、完成、验收通过、退回或重新打开。
+- **全部项目**：项目视图左侧有“全部项目”入口，展示每个项目的目标、背景、生命周期统计、记忆策略、自动化数量和任务预览，并可直接打开项目详情或编辑项目。进入全部项目概览时左侧项目列表仍然保留，顶部有“返回项目”按钮可以回到上一个项目，也可以直接点左侧项目切换。
 - **任务关系**：同一项目内可以为任务添加 `依赖`（`depends_on`）、`包含`（`parent_of`）和 `相关`（`relates_to`）关系。依赖和包含会检查环路，任务最多一个上级；创建、移除关系会更新任务事件，并把关系写入任务 Brief。任务移到其他项目时，跨项目的关系会被清理。
 - **子 Agent**：任务卡上的会话计数只统计主会话；任务会话弹窗把主会话和子 Agent 分开，子 Agent 折叠在“Subagents (N)”里。子 Agent 不单独占用任务卡，也不展开到项目时间线中。
 - **自动化任务**：DSH 的定时任务（`schedule`）会自动映射到 Task Core：已有目标会话时复用其关联任务，否则为定时任务创建 `source = 'automation'` 的任务；定时任务产生的会话会关联到该任务和项目。项目视图的“自动化任务”区块显示规则、状态、下次/上次运行时间、关联任务和主会话数量，并可直接打开最近一次会话。当前示例：每周一 09:00 生成上海封路施工周报的定时任务已映射到 WRQ 项目下的“上海封路信息周报”任务。
 - **会话管理**：任务卡显示主会话标题，会话行上的计数按钮打开“任务会话”弹窗。弹窗里可以关联已有会话、新建会话并关联、移除会话；一个任务可以有多个会话，一个会话只能属于一个主任务。移除任务最后一个会话时，进行中的任务会回到待开始。
 - **会话归属**：新 Session 按 workspace 自动归入 Project，但默认不自动创建 Task。会话标题旁（空白会话则在新会话区域）有 `项目 · 任务` 标签，可一键创建任务或关联已有任务。
-- **验收流转**：进行中任务可 `提交验收` 进入待验收（Agent 用 `task_update` 的 `submit_review` 也一样）；待验收卡上 `验收通过` 进入已完结，`退回` 回到进行中。`完成` 表示跳过验收直接关闭；Agent 也可以直接完成，但保留 `unreviewed` 标记。验收和退回只能由用户在界面完成。
+- **验收流转**：进行中任务可在任务卡或任务详情点 `提交验收` 进入待验收（Agent 用 `task_update` 的 `submit_review` 也一样）；待验收时 `验收通过` 进入已完结，`退回` 回到进行中。`完成` 表示跳过验收直接关闭；Agent 也可以直接完成，但保留 `unreviewed` 标记。验收和退回只能由用户在界面完成。在会话里也可以直接告诉 Agent“完成后请调用 task_update 的 submit_review 提交验收”，任务 Brief 本身也会提醒它这样做。
 - **启动**：从任务卡点开始会创建并打开 Session；标签会显示所属项目与任务。
 - **记忆**：顶栏 `记忆` 打开项目/任务记忆弹窗。`待确认` 中的项目候选可以采纳或忽略，`已沉淀` 中的条目可以归档；选中某个项目后可以切换记忆策略（混合 / 自动 / 手动）。每轮会话结束后会抽取一次任务/项目记忆：任务记忆自动生效，项目记忆默认等待确认。`扫描历史会话` 会把已关联会话排入后台队列，提炼历史决策和约束。
 - **Brief 注入**：已有会话关联任务后，以及会话启动、任务字段或记忆更新时，会向根会话注入一份紧凑的 Task Core 快照（项目目标/背景、任务目标/验收、项目与任务记忆）。同一快照版本不会重复注入，子 Agent 不注入。
@@ -58,7 +59,7 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 - **历史导入**：首次启动时扫描现有 Session，按根会话生成导入任务，并把子 Agent 会话挂到父任务；整个元数据导入不调用 LLM。
 - **执行中心用词**：执行中心的 `+ New task` 已改为 `+ New session`；创建 Task 的入口在任务和项目。
 
-当前是 Phase 3.1：在 Phase 3 的项目视角、任务关系、截止日期、子 Agent 分组和自动化任务映射之上，补充了任务/项目搜索、任务详情、项目详情和全部项目概览。记忆搜索仍是轻量文本匹配；任务关系目前是列表编辑，没有图形化关系图；不支持跨项目关系；项目创建后暂不支持编辑目标/背景；更细的项目 curator、记忆编辑/置顶、已取消和已归档视图尚未实现。数据层和抽取规则见 [docs/TASK_CORE.md](docs/TASK_CORE.md)。
+当前是 Phase 3.2：在 Phase 3.1 的搜索、任务详情、项目详情和全部项目概览之上，补充了项目编辑、全部项目概览返回和任务详情验收操作。记忆搜索仍是轻量文本匹配；任务关系目前是列表编辑，没有图形化关系图；不支持跨项目关系；更细的项目 curator、记忆编辑/置顶、已取消和已归档视图尚未实现。修改项目默认工作区只影响之后新建任务/会话的默认工作区，不会迁移已有任务和会话。数据层和抽取规则见 [docs/TASK_CORE.md](docs/TASK_CORE.md)。
 
 #### 安装
 
@@ -170,6 +171,7 @@ flowchart LR
 - 任务关系只支持同一项目内的依赖/包含/相关；没有图形化关系图，也不能跨项目建立关系。任务移动项目时，与旧项目任务的关系会被删除。
 - 自动化任务映射依赖 DSH 的可选 `schedule` 服务；该服务不可用或读取失败时会跳过同步、保留已有映射，不会创建定时任务本身。只有定时任务从 catalog 中消失时，映射行才会被标记为 `missing`。DSH 仍是定时规则和投递历史的权威。
 - 项目视图的时间线按 `dueAt ?? createdAt ?? completedAt` 排序；没有截止日期的任务会落在创建时间的位置。
+- 项目默认工作区不能与其他项目重复；修改默认工作区只更新映射和之后新建任务/会话的默认值，不迁移已有任务和会话。项目删除和归档尚未实现。
 - 任务取消/归档视图尚未实现； cancelled 任务目前会从四列视图消失。
 
 #### 开发
@@ -232,18 +234,19 @@ A session is not a task, though. The bundle also ships a Host-side **Task Core**
 
 - **Four columns** — `Planned / In progress / In review / Done`. Planned means no primary session yet; In progress means a session is working on it; In review means the work is delivered and waiting for your confirmation; Done means accepted or closed directly.
 - **Projects and tasks** — created from the Projects & tasks toolbar. A task can be saved as planned or created and started in one step.
+- **Project editing** — the project header, Project details, and All projects cards have an edit action for name, objective, background, default workspace, and memory policy. Saving refreshes the project view/task cards and related session briefs.
 - **Edit** — the `Edit` action on a task card changes its title, goal, acceptance, due date, and project. Moving a task moves its linked sessions to the new project too.
 - **Status / Projects views** — the toolbar switches between the four-column Status board and the Projects view. Projects shows a project list on the left, then the project objective/background, task timeline, task relations, and automations on the right.
 - **Search** — the toolbar search filters tasks and projects by task title, goal, acceptance, session title, and project name/objective/background. It applies in both views and shows the number of matches.
 - **Timeline** — the project view orders tasks by due date (falling back to creation/completion time) and shows created, due, completed, and primary session counts. A task card can set or clear its due date.
-- **Details and click-through** — a timeline row opens Task details; a `Project details` button in the project header shows the objective/background, task list, relations, and automations. Status task titles, the `Details` button, and the project chip on a task card are clickable too; from Task details the project chip, sessions, relation names, and automation task can be followed.
-- **All projects** — the project list has an `All projects` entry that shows every project's objective, background, lifecycle counts, memory policy, automation count, and task preview, with a shortcut to Project details.
+- **Details and click-through** — a timeline row opens Task details; a `Project details` button in the project header shows the objective/background, task list, relations, and automations. Status task titles, the `Details` button, and the project chip on a task card are clickable too; from Task details the project chip, sessions, relation names, and automation task can be followed. Task details also expose Submit for review, Complete, Accept, Send back, or Reopen for the current lifecycle.
+- **All projects** — the project list has an `All projects` entry that shows every project's objective, background, lifecycle counts, memory policy, automation count, and task preview, with shortcuts to Project details and Edit. The project list stays visible in the overview, and a `Back to project` button returns to the previous project; clicking a project in the list works as well.
 - **Task relations** — within one project, tasks can have `depends_on`, `parent_of`, and `relates_to` links. Dependency and parent links reject cycles, and a task has at most one parent. Adding or removing a relation records a task event and appears in the task brief. Moving a task to another project drops relations to tasks outside the new project.
 - **Subagents** — the task card session count counts only primary sessions; the Task sessions dialog separates primary sessions from a collapsed `Subagents (N)` section. Subagents do not take their own card or timeline row.
 - **Automations** — DSH schedules map into Task Core automatically: an existing target session reuses its linked task, otherwise an `automation` task is created. Sessions produced by the schedule are linked to that task and project. The project view's Automations section shows the rule, status, next/last run, linked task, and primary session count, with a shortcut to the latest session. Example: the weekly Monday 09:00 Shanghai road-closure report schedule is mapped to the `上海封路信息周报` task under the WRQ project.
 - **Sessions** — task cards show the primary session title, and the session count opens the Task sessions dialog. There you can link an existing session, create and link a new one, or unlink a session. A task can have multiple sessions; a session belongs to at most one primary task. Removing the last session from an in-progress task returns it to Planned.
 - **Session links** — new sessions are assigned to the project inferred from their workspace, but do not create a task by default. The session header (or the new-session area for a blank session) shows a `Project · Task` chip with one-click create/link actions.
-- **Review flow** — `Submit for review` moves an in-progress task to In review (the agent tool `task_update` action `submit_review` does the same); `Accept` closes it and `Send back` returns it to In progress. `Complete` closes directly without review; agents may complete directly too but keep `unreviewed`. Accept and Send back are user-only.
+- **Review flow** — `Submit for review` moves an in-progress task to In review from the task card or Task details (the agent tool `task_update` action `submit_review` does the same); `Accept` closes it and `Send back` returns it to In progress. `Complete` closes directly without review; agents may complete directly too but keep `unreviewed`. Accept and Send back are user-only. You can also tell the agent in a session to call `task_update` `submit_review` when done; the task brief already reminds it.
 - **Start** — starting a task creates and opens its session; the chip shows the linked project and task.
 - **Memory** — the `Memory` toolbar button opens the project/task memory dialog. Pending project candidates can be approved or dismissed, active items can be archived, and a selected project has a memory policy (hybrid / auto / manual). Each turn end triggers memory extraction: task memory becomes active immediately and project memory waits for review by default. `Scan history` queues linked sessions to extract historical decisions and constraints.
 - **Brief injection** — linked root sessions receive a compact Task Core snapshot (project objective/background, task goal/acceptance, project and task memory) when they start and when task fields or memory change. The same revision is not injected twice, and subagents are skipped.
@@ -251,7 +254,7 @@ A session is not a task, though. The bundle also ships a Host-side **Task Core**
 - **History** — the first start imports existing sessions as tasks (one per root session), attaching subagent sessions to the parent task. The metadata import does not call an LLM.
 - **Execution Center wording** — Execution Center's `+ New task` is now `+ New session`; Task creation lives in Projects & tasks.
 
-Phase 3.1 adds task/project search, Task details, Project details, and the All projects overview on top of the Phase 3 project view, task relations, due dates, subagent grouping, and automation mapping. Memory search is still lightweight text matching; task relations are a list editor with no visual graph and cannot cross projects; project objective/background are not editable after creation; a richer project curator, memory editing/pinning, and cancelled/archived views are not implemented. See [docs/TASK_CORE.md](docs/TASK_CORE.md) for the data layer.
+Phase 3.2 adds project editing, the All projects back/list behavior, and review actions in Task details on top of the Phase 3.1 search and detail views. Memory search is still lightweight text matching; task relations are a list editor with no visual graph and cannot cross projects; a richer project curator, memory editing/pinning, and cancelled/archived views are not implemented. Changing a project's default workspace affects only new tasks/sessions and does not move existing ones. See [docs/TASK_CORE.md](docs/TASK_CORE.md) for the data layer.
 
 #### Install
 
@@ -361,6 +364,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/TASK_CORE.md](docs/TA
 - Task relations are limited to `depends_on`, `parent_of`, and `relates_to` within one project; there is no visual graph and no cross-project relation. Moving a task drops relations to tasks left behind.
 - Automation mapping relies on the optional DSH `schedule` service. When it is unavailable or cannot be read, sync is skipped and existing rows are kept; the plugin never creates the schedule itself. A row is marked `missing` only when its schedule disappears from the catalog. DSH remains the authority for rules and delivery history.
 - The project timeline sorts by `dueAt ?? createdAt ?? completedAt`; tasks without a due date appear at their creation time.
+- A project's default workspace must not belong to another project; changing it updates the mapping and the default for new tasks/sessions without moving existing ones. Project deletion and archiving are not implemented.
 - Memory evidence stores only session IDs and event sequence ranges; full transcripts, tool output, and attachments are not copied.
 - Subagent sessions do not trigger independent extraction and do not receive brief injection; they inherit their parent task.
 - Cancelled/archived views are not implemented yet; a cancelled task currently disappears from the four-column board.
