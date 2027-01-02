@@ -8,9 +8,9 @@
 
 ## 中文
 
-### 任务中心（Task Bench）与任务板（Task Board）
+### 执行中心（Execution Center）与任务和项目（Projects & tasks）
 
-一个给 DeepSeek Harness（DSH）用的任务工作区：**Task Bench** 看会话的运行、待处理、未读；**Task Board** 看项目与任务的生命周期。
+一个给 DeepSeek Harness（DSH）用的任务工作区：**执行中心**看会话的运行、待处理、未读；**任务和项目**看项目、任务及其时间线和关系。
 
 #### 为什么
 
@@ -20,9 +20,9 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 - 哪个在等我审批/回答？
 - 哪个跑完了但我还没看结果？
 
-这个插件把这三件事压成一屏，并给会话加了“未读完成”状态。默认落在任务中心，手机上也是单列。
+这个插件把这三件事压成一屏，并给会话加了“未读完成”状态。默认落在执行中心，手机上也是单列。
 
-同时，会话并不等于任务。这个 bundle 还包含一个 Host 侧的 **Task Core** 数据层：它维护 Project、Task、Task ↔ Session 关联，并在首次启动时只用元数据把历史 Session 归入项目/任务；Task Board 就是它的任务生命周期视图。
+同时，会话并不等于任务。这个 bundle 还包含一个 Host 侧的 **Task Core** 数据层：它维护 Project、Task、Task ↔ Session 关联，并在首次启动时只用元数据把历史 Session 归入项目/任务；任务和项目就是它的项目/任务视图。
 
 #### 特性
 
@@ -32,14 +32,19 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 - **工作区名**：每张卡显示工作区名称和来源渠道，路径作为次要信息。
 - **桌面布局**：待处理在左、进行中在右，两列始终等高；手机端待处理在上，进行中在下。
 - **手机端**：单列布局，有待处理时排最前；右上角可直接新建会话。
-- **默认页**：登录/刷新后自动落在任务中心，不再先看到 New Session。
+- **默认页**：登录/刷新后自动落在执行中心，不再先看到 New Session。
 - **停止**：进行中卡片可直接停止当前回合。
 
-#### 任务板
+#### 任务和项目
 
 - **四列**：`待开始 / 进行中 / 待验收 / 已完结`。待开始表示任务已创建但还没有主会话；进行中表示已有主会话在工作；待验收表示交付等待你确认；已完结表示已验收或已直接完成。
-- **新建项目 / 新建任务**：在 Task Board 顶栏创建；新任务可以保存为待开始，也可以直接创建并启动 Session。
-- **编辑任务**：任务卡上的 `编辑` 可以修改标题、目标、验收标准和所属项目；移动项目后，任务关联的 Session 也归入新项目。
+- **新建项目 / 新建任务**：在任务和项目顶栏创建；新任务可以保存为待开始，也可以直接创建并启动 Session。
+- **编辑任务**：任务卡上的 `编辑` 可以修改标题、目标、验收标准、截止日期和所属项目；移动项目后，任务关联的 Session 也归入新项目。
+- **状态 / 项目视图**：顶栏可切换“状态”和“项目”。状态视图是原来的四列任务视图；项目视图左侧是项目列表，右侧是项目目标/背景、任务时间线、任务关系和自动化任务。
+- **时间线**：项目视图按截止日期（没有则按创建/完成时间）排列任务，显示创建、截止、完成和主会话数量；任务卡上可以直接设置或清除截止日期。
+- **任务关系**：同一项目内可以为任务添加 `依赖`（`depends_on`）、`包含`（`parent_of`）和 `相关`（`relates_to`）关系。依赖和包含会检查环路，任务最多一个上级；创建、移除关系会更新任务事件，并把关系写入任务 Brief。任务移到其他项目时，跨项目的关系会被清理。
+- **子 Agent**：任务卡上的会话计数只统计主会话；任务会话弹窗把主会话和子 Agent 分开，子 Agent 折叠在“Subagents (N)”里。子 Agent 不单独占用任务卡，也不展开到项目时间线中。
+- **自动化任务**：DSH 的定时任务（`schedule`）会自动映射到 Task Core：已有目标会话时复用其关联任务，否则为定时任务创建 `source = 'automation'` 的任务；定时任务产生的会话会关联到该任务和项目。项目视图的“自动化任务”区块显示规则、状态、下次/上次运行时间、关联任务和主会话数量，并可直接打开最近一次会话。当前示例：每周一 09:00 生成上海封路施工周报的定时任务已映射到 WRQ 项目下的“上海封路信息周报”任务。
 - **会话管理**：任务卡显示主会话标题，会话行上的计数按钮打开“任务会话”弹窗。弹窗里可以关联已有会话、新建会话并关联、移除会话；一个任务可以有多个会话，一个会话只能属于一个主任务。移除任务最后一个会话时，进行中的任务会回到待开始。
 - **会话归属**：新 Session 按 workspace 自动归入 Project，但默认不自动创建 Task。会话标题旁（空白会话则在新会话区域）有 `项目 · 任务` 标签，可一键创建任务或关联已有任务。
 - **验收流转**：进行中任务可 `提交验收` 进入待验收（Agent 用 `task_update` 的 `submit_review` 也一样）；待验收卡上 `验收通过` 进入已完结，`退回` 回到进行中。`完成` 表示跳过验收直接关闭；Agent 也可以直接完成，但保留 `unreviewed` 标记。验收和退回只能由用户在界面完成。
@@ -48,9 +53,9 @@ DSH 的会话是并行的，但默认一次只看一个。任务一多，很容�
 - **Brief 注入**：已有会话关联任务后，以及会话启动、任务字段或记忆更新时，会向根会话注入一份紧凑的 Task Core 快照（项目目标/背景、任务目标/验收、项目与任务记忆）。同一快照版本不会重复注入，子 Agent 不注入。
 - **Agent 工具**：`task_update` 可以读取上下文、创建任务、关联/解除会话、修改任务、提交验收、完成、重开或取消；`task_memory` 可以列出、搜索或添加任务/项目记忆。用户专属的验收动作不在 Agent 工具里。
 - **历史导入**：首次启动时扫描现有 Session，按根会话生成导入任务，并把子 Agent 会话挂到父任务；整个元数据导入不调用 LLM。
-- **Task Bench 用词**：Task Bench 的 `+ New task` 已改为 `+ New session`；创建 Task 的入口在 Task Board。
+- **执行中心用词**：执行中心的 `+ New task` 已改为 `+ New session`；创建 Task 的入口在任务和项目。
 
-当前是 Phase 2：任务记忆抽取、项目记忆审核、brief 注入和 Agent 工具已经接入。记忆搜索仍是轻量文本匹配；更细的项目 curator、记忆编辑/置顶、已取消和已归档视图尚未实现。数据层和抽取规则见 [docs/TASK_CORE.md](docs/TASK_CORE.md)。
+当前是 Phase 3：项目/任务/会话数据层、任务记忆、项目记忆审核、Brief 注入、Agent 工具，以及项目视角、任务关系、截止日期、子 Agent 分组和自动化任务映射都已接入。记忆搜索仍是轻量文本匹配；任务关系目前是列表编辑，没有图形化关系图；不支持跨项目关系；更细的项目 curator、记忆编辑/置顶、已取消和已归档视图尚未实现。数据层和抽取规则见 [docs/TASK_CORE.md](docs/TASK_CORE.md)。
 
 #### 安装
 
@@ -77,7 +82,7 @@ dsh plugin --profile web add -w /absolute/path/to/dsh-task-bench
 或在 DSH 的 **Plugins → Add plugin** 中选择本地目录。安装后：
 
 1. 重启 DSH 或重新加载插件（Task Core 在 Host 侧）；只改了 `client.js` 时刷新页面即可；
-2. 侧栏出现 **Task Bench**（中文界面为“任务中心”）；
+2. 侧栏出现 **执行中心**（英文界面为 Execution Center）；
 3. 刷新后默认就落在这个页面。
 
 #### 使用
@@ -88,7 +93,7 @@ dsh plugin --profile web add -w /absolute/path/to/dsh-task-bench
 - 侧栏直接点开某个会话也会清除它的未读。
 - `+ New session` 打开当前/最近工作区的空白新会话。
 - 侧栏图标的角标是“待处理”数量（审批 + 提问）。
-- Task Board 的 `+ New task` 才是创建 Task；`+ New project` 创建 Project。
+- 任务和项目的 `+ New task` 才是创建 Task；`+ New project` 创建 Project。
 
 #### 未读状态怎么保存
 
@@ -101,7 +106,7 @@ dsh plugin --profile web add -w /absolute/path/to/dsh-task-bench
 
 - key 是会话 ID，value 是进入未读的时间戳；不在 map 里就是已读。
 - 插件订阅 `ctx.uiSession.sessionStatus`，观察到 `running: true → false`，且你当时没在看该会话，就记为未读。
-- 打开会话（任务中心或侧栏）会删除对应 key。
+- 打开会话（执行中心或侧栏）会删除对应 key。
 - 多标签页通过 `storage` 事件同步。
 - 旧 key `dsh-workbench.unread.v1` 仍作为 fallback，升级不丢未读状态。
 
@@ -116,12 +121,12 @@ dsh plugin --profile web add -w /absolute/path/to/dsh-task-bench
 
 ```mermaid
 flowchart LR
-  TB[Task Bench panel] --> S[ctx.sessions / session.state]
+  TB[Execution Center panel] --> S[ctx.sessions / session.state]
   TB --> W[ctx.workspaces]
   TB --> U[ctx.uiSession.sessionStatus]
   TB --> L[localStorage unread map]
   TB --> R[ctx.remote.session.wait]
-  TBO[Task Board panel] --> API[/task-core authenticated API/]
+  TBO[Projects & tasks panel] --> API[/task-core authenticated API/]
   API --> CORE[Task Core Host]
   CORE --> DB[(SQLite $DSH_HOME/task-core)]
   CORE --> SC[ctx.sessionPersistence / sessionQuery / workspaceRegistry]
@@ -130,14 +135,19 @@ flowchart LR
   MEMS --> LLM[ctx.llm / default model]
   MEMS --> SC
   MEMS --> AGENT[agent.inject brief]
+  CORE --> AUT[AutomationService]
+  AUT --> SCH[ctx.schedule optional]
+  AUT --> CORE
   AG[Agent tools task_update / task_memory] --> CORE
 ```
 
 - 无构建步骤：`client.js` 是一个浏览器端 Cordis 模块，`window.__ModuleLoader__.load` 注册 lazy factory。
-- `index.js` 在 Host 侧启动 Task Core，注册 `/task-core` 和 `/app/task-core` 路由；`memory-service.js` 负责抽取队列和 Brief 注入，`agent-tools.js` 注册 Agent 工具；数据存 SQLite，不复制完整会话日志。
-- Task Bench 面板注册在 `main` 的 `workbench` key 和 `sidebar.panellist`；默认选中用 `ctx.layout.selectPanel`。
-- Task Board 面板注册在 `main` 的 `task-board` key；Task Core 的 API 也提供项目/任务创建、Session 关联和启动操作。
+- `index.js` 在 Host 侧启动 Task Core，注册 `/task-core` 和 `/app/task-core` 路由；`memory-service.js` 负责抽取队列和 Brief 注入，`automation-service.js` 读取可选的 DSH `schedule` 服务并把定时任务映射到任务和项目，`agent-tools.js` 注册 Agent 工具；数据存 SQLite，不复制完整会话日志。
+- 执行中心面板注册在 `main` 的 `workbench` key 和 `sidebar.panellist`；默认选中用 `ctx.layout.selectPanel`。
+- 任务和项目面板注册在 `main` 的 `task-board` key；Task Core 的 API 也提供项目/任务创建、Session 关联、任务关系和启动操作。
+- 面板名称改成“执行中心 / 任务和项目”，但内部 key 仍是 `workbench` / `task-board`，包名仍是 `dsh-task-bench`，已有设置和 localStorage 继续生效。
 - 会话结束后由 `session/event` 的 `turn/end` 触发记忆抽取；`memory_jobs` 保存持久化队列，`session_briefs` 防止同一版本重复注入。
+- `task_relations` 保存同项目任务之间的逻辑关系；`automations` 保存 DSH 定时任务到 Task Core 任务的映射。`buildTaskBrief` 会把当前任务的关系写进注入内容。
 - 会话标题旁和空白会话的新会话区域注册了 `项目 · 任务` 标签，用来创建或关联任务。
 - 主题跟随 `--dsw-alias-*` token，明暗模式自动适配。
 
@@ -146,14 +156,17 @@ flowchart LR
 #### 兼容与边界
 
 - 仅 Web profile；依赖 `session`、`workspaces`、`uiSession`、`uiWorkspace`、`layout` 客户端服务。
-- 不在任务中心里直接批准/回答问题；点“处理/Answer”跳到会话，这是当前版本的刻意取舍。
-- 不聚合子 Agent：它们折叠在父会话下。
+- 不在执行中心里直接批准/回答问题；点“处理/Answer”跳到会话，这是当前版本的刻意取舍。
+- 子 Agent 不单独占任务卡：任务会话弹窗中它们折叠在父任务的主会话下。
 - 未读状态不写入 Host，不适合多用户/多设备共享。
 - Task Core 使用 `$DSH_HOME/task-core/task-core.sqlite`；Project、Task、Session 关联、记忆和注入记录都持久化。
 - 一个 Session 最多一个主 Task；一个 Task 可以有多个 Session。
 - 记忆抽取需要可用的模型；任务结束后会自动调用模型并产生 token 消耗。`扫描历史会话` 会产生更多模型调用。
 - 记忆证据只保存 Session ID 和事件序号范围，不复制完整会话日志、工具输出或附件。
 - 子 Agent 的会话不触发独立抽取，也不接收 Brief 注入；它们继承父会话的任务。
+- 任务关系只支持同一项目内的依赖/包含/相关；没有图形化关系图，也不能跨项目建立关系。任务移动项目时，与旧项目任务的关系会被删除。
+- 自动化任务映射依赖 DSH 的可选 `schedule` 服务；该服务不可用或读取失败时会跳过同步、保留已有映射，不会创建定时任务本身。只有定时任务从 catalog 中消失时，映射行才会被标记为 `missing`。DSH 仍是定时规则和投递历史的权威。
+- 项目视图的时间线按 `dueAt ?? createdAt ?? completedAt` 排序；没有截止日期的任务会落在创建时间的位置。
 - 任务取消/归档视图尚未实现； cancelled 任务目前会从四列视图消失。
 
 #### 开发
@@ -173,6 +186,7 @@ node --check index.js
 node --check task-core.js
 node --check memory-service.js
 node --check agent-tools.js
+node --check automation-service.js
 node -e "JSON.parse(require('fs').readFileSync('package.json'))"
 ```
 
@@ -184,9 +198,9 @@ MIT
 
 ## English
 
-### Task Bench and Task Board
+### Execution Center and Projects & tasks
 
-A task workspace for DeepSeek Harness (DSH): **Task Bench** handles running sessions, pending items, and unread completions; **Task Board** handles project and task lifecycle.
+A task workspace for DeepSeek Harness (DSH): **Execution Center** handles running sessions, pending items, and unread completions; **Projects & tasks** handles projects, tasks, their timeline and relations, and automations.
 
 #### Why
 
@@ -198,7 +212,7 @@ DSH sessions run in parallel, but the default UI shows one at a time. With sever
 
 This plugin puts those three questions on one screen and adds an unread state for completed sessions. It is the default landing page, and it collapses to a single column on phones.
 
-A session is not a task, though. The bundle also ships a Host-side **Task Core** ledger: projects, tasks, and task ↔ session links. On first start it imports existing sessions using metadata only; Task Board is the task-lifecycle view over that ledger.
+A session is not a task, though. The bundle also ships a Host-side **Task Core** ledger: projects, tasks, and task ↔ session links. On first start it imports existing sessions using metadata only; Projects & tasks is the task-lifecycle view over that ledger.
 
 #### Features
 
@@ -208,14 +222,19 @@ A session is not a task, though. The bundle also ships a Host-side **Task Core**
 - **Workspace names** — every card shows the workspace name and source channel; the path is secondary.
 - **Desktop layout** — Pending on the left and Running on the right, always equal height; on mobile Pending comes first.
 - **Mobile** — one column, pending items first when present, and `+ New session` in the top-right corner.
-- **Default page** — after login or refresh, Task Bench is selected instead of New Session.
+- **Default page** — after login or refresh, Execution Center is selected instead of New Session.
 - **Stop** — stop the current turn directly from a running card.
 
-#### Task Board
+#### Projects & tasks
 
 - **Four columns** — `Planned / In progress / In review / Done`. Planned means no primary session yet; In progress means a session is working on it; In review means the work is delivered and waiting for your confirmation; Done means accepted or closed directly.
-- **Projects and tasks** — created from the Task Board toolbar. A task can be saved as planned or created and started in one step.
-- **Edit** — the `Edit` action on a task card changes its title, goal, acceptance, and project. Moving a task moves its linked sessions to the new project too.
+- **Projects and tasks** — created from the Projects & tasks toolbar. A task can be saved as planned or created and started in one step.
+- **Edit** — the `Edit` action on a task card changes its title, goal, acceptance, due date, and project. Moving a task moves its linked sessions to the new project too.
+- **Status / Projects views** — the toolbar switches between the four-column Status board and the Projects view. Projects shows a project list on the left, then the project objective/background, task timeline, task relations, and automations on the right.
+- **Timeline** — the project view orders tasks by due date (falling back to creation/completion time) and shows created, due, completed, and primary session counts. A task card can set or clear its due date.
+- **Task relations** — within one project, tasks can have `depends_on`, `parent_of`, and `relates_to` links. Dependency and parent links reject cycles, and a task has at most one parent. Adding or removing a relation records a task event and appears in the task brief. Moving a task to another project drops relations to tasks outside the new project.
+- **Subagents** — the task card session count counts only primary sessions; the Task sessions dialog separates primary sessions from a collapsed `Subagents (N)` section. Subagents do not take their own card or timeline row.
+- **Automations** — DSH schedules map into Task Core automatically: an existing target session reuses its linked task, otherwise an `automation` task is created. Sessions produced by the schedule are linked to that task and project. The project view's Automations section shows the rule, status, next/last run, linked task, and primary session count, with a shortcut to the latest session. Example: the weekly Monday 09:00 Shanghai road-closure report schedule is mapped to the `上海封路信息周报` task under the WRQ project.
 - **Sessions** — task cards show the primary session title, and the session count opens the Task sessions dialog. There you can link an existing session, create and link a new one, or unlink a session. A task can have multiple sessions; a session belongs to at most one primary task. Removing the last session from an in-progress task returns it to Planned.
 - **Session links** — new sessions are assigned to the project inferred from their workspace, but do not create a task by default. The session header (or the new-session area for a blank session) shows a `Project · Task` chip with one-click create/link actions.
 - **Review flow** — `Submit for review` moves an in-progress task to In review (the agent tool `task_update` action `submit_review` does the same); `Accept` closes it and `Send back` returns it to In progress. `Complete` closes directly without review; agents may complete directly too but keep `unreviewed`. Accept and Send back are user-only.
@@ -224,9 +243,9 @@ A session is not a task, though. The bundle also ships a Host-side **Task Core**
 - **Brief injection** — linked root sessions receive a compact Task Core snapshot (project objective/background, task goal/acceptance, project and task memory) when they start and when task fields or memory change. The same revision is not injected twice, and subagents are skipped.
 - **Agent tools** — `task_update` reads context, creates tasks, links/unlinks sessions, updates tasks, submits review, completes, reopens, or cancels. `task_memory` lists, searches, or adds task/project memory. User-only acceptance stays outside the tools.
 - **History** — the first start imports existing sessions as tasks (one per root session), attaching subagent sessions to the parent task. The metadata import does not call an LLM.
-- **Task Bench wording** — Task Bench's `+ New task` is now `+ New session`; Task creation lives in Task Board.
+- **Execution Center wording** — Execution Center's `+ New task` is now `+ New session`; Task creation lives in Projects & tasks.
 
-Phase 2 adds memory extraction, project memory review, brief injection, and agent tools. Memory search is still lightweight text matching; a richer project curator, memory editing/pinning, and cancelled/archived views are not implemented. See [docs/TASK_CORE.md](docs/TASK_CORE.md) for the data layer.
+Phase 3 adds the project view, task relations, due dates, subagent grouping, and automation mapping on top of the Phase 2 ledger and memory. Memory search is still lightweight text matching; task relations are a list editor with no visual graph and cannot cross projects; a richer project curator, memory editing/pinning, and cancelled/archived views are not implemented. See [docs/TASK_CORE.md](docs/TASK_CORE.md) for the data layer.
 
 #### Install
 
@@ -253,8 +272,8 @@ dsh plugin --profile web add -w /absolute/path/to/dsh-task-bench
 You can also use **Plugins → Add plugin** in DSH and pick the local directory. After installation:
 
 1. Restart DSH or reload the plugin (Task Core runs on the Host); refresh the page after client-only changes;
-2. **Task Bench** appears in the sidebar (任务中心 in the Chinese UI);
-3. The page opens on Task Bench by default.
+2. **Execution Center** appears in the sidebar (执行中心 in the Chinese UI);
+3. The page opens on Execution Center by default.
 
 #### Usage
 
@@ -264,7 +283,7 @@ You can also use **Plugins → Add plugin** in DSH and pick the local directory.
 - Opening a session from the sidebar also clears its unread state.
 - `+ New session` opens a blank session in the current or most recent workspace.
 - The sidebar badge counts pending items (approvals + questions).
-- Task Board's `+ New task` creates a Task; `+ New project` creates a Project.
+- Projects & tasks's `+ New task` creates a Task; `+ New project` creates a Project.
 
 #### How unread state is stored
 
@@ -277,7 +296,7 @@ It is currently **browser-only**:
 
 - The key is the session ID; the value is the time it became unread. Absence means read.
 - The plugin subscribes to `ctx.uiSession.sessionStatus`; a `running: true → false` transition marks the session unread when you are not viewing it.
-- Opening the session from Task Bench or the sidebar deletes the key.
+- Opening the session from Execution Center or the sidebar deletes the key.
 - Multiple tabs stay in sync through the `storage` event.
 - The old key `dsh-workbench.unread.v1` is kept as a fallback, so upgrades do not lose unread state.
 
@@ -292,12 +311,12 @@ Limits:
 
 ```mermaid
 flowchart LR
-  TB[Task Bench panel] --> S[ctx.sessions / session.state]
+  TB[Execution Center panel] --> S[ctx.sessions / session.state]
   TB --> W[ctx.workspaces]
   TB --> U[ctx.uiSession.sessionStatus]
   TB --> L[localStorage unread map]
   TB --> R[ctx.remote.session.wait]
-  TBO[Task Board panel] --> API[/task-core authenticated API/]
+  TBO[Projects & tasks panel] --> API[/task-core authenticated API/]
   API --> CORE[Task Core Host]
   CORE --> DB[(SQLite $DSH_HOME/task-core)]
   CORE --> SC[ctx.sessionPersistence / sessionQuery / workspaceRegistry]
@@ -306,14 +325,19 @@ flowchart LR
   MEMS --> LLM[ctx.llm / default model]
   MEMS --> SC
   MEMS --> AGENT[agent.inject brief]
+  CORE --> AUT[AutomationService]
+  AUT --> SCH[ctx.schedule optional]
+  AUT --> CORE
   AG[Agent tools task_update / task_memory] --> CORE
 ```
 
 - No build step: `client.js` is a browser-side Cordis module registered through `window.__ModuleLoader__.load` as a lazy factory.
-- `index.js` starts Task Core on the Host and registers the authenticated `/task-core` and `/app/task-core` routes. `memory-service.js` owns the extraction queue and brief injection, and `agent-tools.js` registers the agent tools; the SQLite store keeps metadata, not full transcripts.
-- Task Bench occupies the `main` slot under `workbench` and the `sidebar.panellist` entry; the default selection uses `ctx.layout.selectPanel`.
-- Task Board occupies the `main` slot under `task-board`; Task Core's API also creates projects/tasks, links sessions, and starts sessions.
+- `index.js` starts Task Core on the Host and registers the authenticated `/task-core` and `/app/task-core` routes. `memory-service.js` owns the extraction queue and brief injection, `automation-service.js` reads the optional DSH `schedule` service to map schedules onto tasks/projects, and `agent-tools.js` registers the agent tools; the SQLite store keeps metadata, not full transcripts.
+- Execution Center occupies the `main` slot under `workbench` and the `sidebar.panellist` entry; the default selection uses `ctx.layout.selectPanel`.
+- Projects & tasks occupies the `main` slot under `task-board`; Task Core's API also creates projects/tasks, links sessions, edits relations, and starts sessions.
+- The panel names changed to Execution Center / Projects & tasks, but internal keys stay `workbench` / `task-board`, the package name stays `dsh-task-bench`, and existing settings/localStorage keep working.
 - `session/event` (`turn/end`) triggers extraction; `memory_jobs` stores the durable queue and `session_briefs` prevents duplicate injections of one revision.
+- `task_relations` stores logical links between tasks in one project; `automations` stores the schedule-to-task mapping. `buildTaskBrief` includes the task's current relations.
 - The session header and blank-session hero register a `Project · Task` chip for creating or linking a task.
 - The theme follows `--dsw-alias-*` tokens and adapts to light/dark mode.
 
@@ -322,12 +346,15 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/TASK_CORE.md](docs/TA
 #### Compatibility and limits
 
 - Web profile only; depends on the `session`, `workspaces`, `uiSession`, `uiWorkspace`, and `layout` Client services.
-- Approvals and questions are answered in the session, not inside Task Bench; this is a deliberate tradeoff in the current version.
-- Subagents are folded under their parent session, not listed separately.
+- Approvals and questions are answered in the session, not inside Execution Center; this is a deliberate tradeoff in the current version.
+- Subagents do not get their own task card: they are grouped under the parent task's sessions in the Task sessions dialog.
 - Unread state is not written to the Host and is not suitable for multi-user or multi-device sharing.
 - Task Core stores data in `$DSH_HOME/task-core/task-core.sqlite`; projects, tasks, session links, memory, and injection records persist.
 - A session has at most one primary task; a task can have many sessions.
 - Memory extraction needs an available model and consumes tokens. `Scan history` can make many model calls.
+- Task relations are limited to `depends_on`, `parent_of`, and `relates_to` within one project; there is no visual graph and no cross-project relation. Moving a task drops relations to tasks left behind.
+- Automation mapping relies on the optional DSH `schedule` service. When it is unavailable or cannot be read, sync is skipped and existing rows are kept; the plugin never creates the schedule itself. A row is marked `missing` only when its schedule disappears from the catalog. DSH remains the authority for rules and delivery history.
+- The project timeline sorts by `dueAt ?? createdAt ?? completedAt`; tasks without a due date appear at their creation time.
 - Memory evidence stores only session IDs and event sequence ranges; full transcripts, tool output, and attachments are not copied.
 - Subagent sessions do not trigger independent extraction and do not receive brief injection; they inherit their parent task.
 - Cancelled/archived views are not implemented yet; a cancelled task currently disappears from the four-column board.

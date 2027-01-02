@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0
+
+- Rename the sidebar panel **任务中心 / Task Bench** to **执行中心 / Execution Center**, and **任务板 / Task Board** to **任务和项目 / Projects & tasks**. Internal panel keys stay `workbench` / `task-board`, and the package name stays `dsh-task-bench`.
+- Separate subagent sessions in the **Task sessions** dialog: the task card counts only primary sessions, and subagents collapse under `Subagents (N)` with their role and parent session.
+- Add a **Status / Projects** view toggle to Projects & tasks. The new project view shows a project list, project objective/background, task timeline, task relations, and automations; the view choice persists in `localStorage`.
+- Add **task relations** (`depends_on`, `parent_of`, `relates_to`) stored in the new `task_relations` table (SQLite schema v4). Relations are same-project only, reject cycles for directed types, allow one parent per task, normalize `relates_to`, and are included in task briefs. Moving a task to another project drops cross-project relations.
+- Add optional **due dates** to new/edit task dialogs and sort the project timeline by due date, falling back to created/completed time.
+- Add **automation mapping** (`automation-service.js`): read the optional DSH `schedule` service, map each schedule to an existing linked task or create an `automation` task, link delivered sessions to that task and project, and record metadata in the new `automations` table. Schedules missing from the catalog are marked `missing`.
+- Show automations in the project view with rule, status, next/last run, linked task, and primary session count, plus a shortcut to the latest session.
+- Treat scheduled prompts (source `schedule`) as human input in memory extraction.
+- Update README, architecture, detail pages, `docs/TASK_CORE.md`, locales, and the verification workflow for Phase 3.
+
 ## 0.6.0
 
 - Add **task/project memory**: durable `memory_items`, reviewable `memory_candidates`, audit events, per-session extraction state, brief injection records, and a durable `memory_jobs` queue (SQLite schema v3).

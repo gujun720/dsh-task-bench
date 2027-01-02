@@ -1,14 +1,15 @@
 /**
  * Host half of dsh-task-bench.
  *
- * Task Core owns the project/task/session-link ledger used by both the Task
- * Bench session panel and the Task Board. The browser talks to it through the
+ * Task Core owns the project/task/session-link ledger used by both the
+ * Execution Center session panel and Projects & tasks. The browser talks to it through the
  * authenticated `/task-core` route; the same route is also mounted under
  * `/app/task-core` for the Desktop shell.
  */
 import { TaskCore, TaskCoreError, resolveTaskCorePath } from './task-core.js';
 import { MemoryService } from './memory-service.js';
 import { createTaskTools } from './agent-tools.js';
+import { AutomationService } from './automation-service.js';
 
 export const name = 'task-core';
 export const inject = [
@@ -60,9 +61,10 @@ function readBody(req) {
   });
 }
 
-async function dispatch(core, memory, method, payload) {
+async function dispatch(core, memory, automations, method, payload) {
   switch (method) {
     case 'snapshot':
+      if (payload.refresh === true && automations) await automations.sync();
       return await core.snapshot({ refresh: payload.refresh === true });
     case 'sessionInfo':
       return await core.sessionInfo(payload.sessionId);
@@ -82,6 +84,12 @@ async function dispatch(core, memory, method, payload) {
       return await core.linkSession(payload);
     case 'unlinkSession':
       return await core.unlinkSession(payload);
+    case 'addTaskRelation':
+      return await core.addTaskRelation(payload);
+    case 'removeTaskRelation':
+      return await core.removeTaskRelation(payload);
+    case 'syncAutomations':
+      return await automations.sync();
     case 'memorySnapshot':
       return { ...(await core.memorySnapshot(payload)), extractor: memory.status(payload.projectId) };
     case 'searchMemory':
@@ -114,7 +122,7 @@ async function dispatch(core, memory, method, payload) {
   }
 }
 
-function createRouteHandler(core, memory, basePath, log) {
+function createRouteHandler(core, memory, automations, basePath, log) {
   return async function taskCoreRoute(req, res) {
     if (req.method !== 'POST') {
       res.writeHead(405, { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' });
@@ -164,7 +172,7 @@ function createRouteHandler(core, memory, basePath, log) {
 
     try {
       await core.start();
-      const value = await dispatch(core, memory, endpoint, payload);
+      const value = await dispatch(core, memory, automations, endpoint, payload);
       sendJson(res, 200, { ok: true, value });
     } catch (error) {
       if (!(error instanceof TaskCoreError)) {
@@ -218,6 +226,11 @@ export function apply(ctx) {
     getAgent: sessionId => ctx.get('agents')?.get?.(sessionId) ?? null,
     log,
   });
+  const automations = new AutomationService({
+    core,
+    getSchedule: () => ctx.get('schedule') ?? null,
+    log,
+  });
   core.onSessionChanged = sessionId => memory.handleSessionChanged(sessionId);
   core.onMemoryChanged = payload => memory.handleMemoryChanged(payload);
   if (ctx.get('llm')) memory.start();
@@ -238,7 +251,7 @@ export function apply(ctx) {
           kind: 'prefix',
           path: basePath,
           auth: 'required',
-          handler: createRouteHandler(core, memory, basePath, log),
+          handler: createRouteHandler(core, memory, automations, basePath, log),
         }));
       }
     } catch (error) {
@@ -252,7 +265,9 @@ export function apply(ctx) {
       throw error;
     }
 
-    void core.start();
+    void core.start()
+      .then(() => automations.start())
+      .catch(error => log(`task-core: initial start failed: ${error?.stack ?? String(error)}`));
 
     return () => {
       for (const dispose of disposers) {
@@ -263,6 +278,7 @@ export function apply(ctx) {
         }
       }
       memory.dispose();
+      automations.dispose();
       void core.close();
     };
   }, 'task-core: SQLite ledger and routes');
@@ -276,11 +292,19 @@ export function apply(ctx) {
     const offAgent = ctx.on('agent/created', ({ agent }) => {
       if (agent?.session?.id) void memory.onAgentCreated(agent);
     });
+    const offSchedule = ctx.on('schedule/changed', () => automations.scheduleSync());
+    const offCreated = ctx.on('session/created', () => automations.scheduleSync());
     return () => {
       if (typeof offSession === 'function') offSession();
       if (typeof offAgent === 'function') offAgent();
+      if (typeof offSchedule === 'function') offSchedule();
+      if (typeof offCreated === 'function') offCreated();
     };
   }, 'task-core: memory triggers');
+
+  ctx.inject(['schedule'], () => {
+    automations.scheduleSync(100);
+  });
 
   ctx.inject(['tools'], scope => {
     const tools = scope.get('tools') ?? scope.tools ?? null;

@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { TaskCoreError } from './task-core.js';
 
-const USER_SOURCE_KINDS = new Set(['user', 'answer_to_pending_question']);
+const USER_SOURCE_KINDS = new Set(['user', 'answer_to_pending_question', 'schedule']);
 const MAX_DIGEST_CHARS = 12000;
 const MAX_PROMPT_CHARS = 16000;
 const MAX_ITEMS_PER_RUN = 4;

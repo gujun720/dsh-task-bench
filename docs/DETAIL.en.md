@@ -1,4 +1,4 @@
-# Task Bench and Task Board
+# Execution Center and Projects & tasks
 
 A single DSH panel with three views:
 
@@ -8,19 +8,25 @@ A single DSH panel with three views:
 
 Every card shows the workspace name (from the workspace registry, falling back to the directory name) and the source channel parsed from the session title. The sidebar badge counts pending items.
 
-## Task Board
+## Projects & tasks
 
-**Task Board** is the Task Core view grouped by task lifecycle:
+**Projects & tasks** is the Task Core view grouped by task lifecycle:
 
 `Planned / In progress / In review / Done`.
+
+The toolbar switches between **Status** (the four columns above) and **Projects**, which
+shows each project's task timeline and logical relations.
 
 - `Planned` — a task exists but has no primary session.
 - `In progress` — a primary session is working on the task, or the task was reopened.
 - `In review` — delivery has been submitted and is waiting for your confirmation. Submit it with `Submit for review` on an in-progress card, or let an agent call `task_update` with `submit_review`; on a review card, `Accept` closes it and `Send back` returns it to progress. Accept and Send back are user-only.
 - `Done` — accepted, completed directly by the user, or imported as complete. Agent completion keeps `unreviewed`; user completion and acceptance record `accepted`.
 - New tasks can be saved as planned, or created and started in one step.
-- The `Edit` action on a task card changes its title, goal, acceptance, and project; moving a task also updates the project of its linked sessions (including subagents) and task-scoped memory.
-- Task cards show the primary session title; the adjacent button opens Task sessions, where you can link an existing session, create and link a new one, or unlink a session. Removing the last session from an in-progress task returns it to Planned. A session belongs to at most one primary task; a task can have multiple sessions.
+- The `Edit` action on a task card changes its title, goal, acceptance, due date, and project; moving a task also updates the project of its linked sessions (including subagents) and task-scoped memory.
+- Task cards show the primary session title; the adjacent button opens Task sessions, where you can link an existing session, create and link a new one, or unlink a session. Removing the last session from an in-progress task returns it to Planned. A session belongs to at most one primary task; a task can have multiple sessions. The card's session count counts only primary sessions; the dialog separates primary sessions from a collapsed `Subagents (N)` section, whose rows show the role and parent session and can be opened.
+- **Projects view** — project list on the left; project objective/background, task timeline, task relations, and automations on the right. The timeline sorts by due date (falling back to created/completed time) and shows created, due, completed, and primary session counts; a task card can set or clear its due date.
+- **Task relations** — within a project, tasks can have `depends_on`, `parent_of`, and `relates_to` links. Dependency and parent links reject cycles and a task has at most one parent; `relates_to` is normalized and deduplicated. Adding or removing a relation records a task event and refreshes the task brief; moving a task to another project drops relations to tasks left behind.
+- **Automations** — DSH schedules map automatically onto Task Core tasks and projects; the project view lists each automation's rule, status, next/last run, linked task, and primary session count, and can open the latest session.
 - A task can link multiple sessions; sessions are attached to the task, not the other way
   around.
 - The session header (or the new-session area for a blank session) shows a `Project · Task`
@@ -33,10 +39,12 @@ Every card shows the workspace name (from the workspace registry, falling back t
 - The first start imports historical sessions from metadata only: one task per root
   session, subagents attached to the parent, empty sessions skipped. It does not call an
   LLM.
-- Task Bench's button is now `+ New session`; task creation lives in Task Board.
+- Execution Center's button is now `+ New session`; task creation lives in Projects & tasks.
 
-Phase 2 adds memory extraction, project memory review, brief injection, and agent tools.
-Memory search is still lightweight text matching; a richer project curator, memory
+Phase 3 adds the project view, task relations, due dates, subagent grouping, and automation
+mapping, on top of the Phase 2 memory extraction, project memory review, brief injection, and
+agent tools. Memory search is still lightweight text matching; task relations are a list
+editor with no visual graph and cannot cross projects; a richer project curator, memory
 editing/pinning, and cancelled/archived views are not implemented.
 
 ## Behaviour
@@ -57,7 +65,10 @@ editing/pinning, and cancelled/archived views are not implemented.
 - Completion output is the last assistant text, stripped of common Markdown markers; no tool output or attachments.
 - Failed and stopped sessions currently look like completed ones.
 - Unread is only recorded from transitions observed while the page is open, and it is not synced across devices.
-- Subagents are folded under their parent session, not listed separately.
+- Subagents do not get their own task card; they are grouped under the parent task's sessions in the Task sessions dialog.
+- Task relations are limited to `depends_on`, `parent_of`, and `relates_to` within one project; there is no visual graph. Moving a task drops relations to tasks left behind.
+- Automation mapping relies on the optional DSH `schedule` service; when it is unavailable or cannot be read, sync is skipped and existing rows are kept. A row is marked `missing` only when its schedule disappears from the catalog. The plugin never creates or edits schedules; DSH remains the authority for rules and delivery history.
+- The project timeline sorts by `dueAt ?? createdAt ?? completedAt`; tasks without a due date appear at their creation time.
 - Memory evidence stores only session IDs and event sequence ranges, not raw transcripts, tool output, or attachments; search is text matching, without FTS or vectors.
 - Automatic extraction and `Scan history` call a model and consume tokens; subagents do not get independent extraction or briefs.
 - Cancelling a task removes it from the four-column board; cancelled/archived views and memory editing/pinning are not implemented.

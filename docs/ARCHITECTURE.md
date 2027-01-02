@@ -8,8 +8,9 @@ cordis.patch.yml      inserts the `workbench` row
 index.js              Host half: Task Core routes, event hooks, memory wiring
 task-core.js          Task Core store, metadata import, session links, and memory tables
 memory-service.js     Extraction job queue, model calls, brief injection
+automation-service.js DSH schedule → Task Core task/project mapping
 agent-tools.js        Agent-facing task_update and task_memory tools
-client.js             Browser module: Task Bench + Task Board + Memory dialog
+client.js             Browser module: Execution Center + Projects & tasks + Memory dialog
 locale/*.json         Plugin Manager title/description/detail metadata
 icon.svg              Plugin icon
 ```
@@ -45,18 +46,25 @@ In the `inject` list the Cordis service keys use the `:` separator (`remote:sess
 
 ## UI registration
 
-Task Bench occupies two slots:
+Execution Center occupies two slots:
 
 - `main` with `key: 'workbench'` — the full page.
 - `sidebar.panellist` with `id: 'workbench'` — the sidebar entry and pending-count badge.
 
-Selecting the sidebar entry is handled by the layout because the ids match. The plugin also selects the panel once after its `main` registration, so a fresh page lands on Task Bench.
+Selecting the sidebar entry is handled by the layout because the ids match. The plugin also selects the panel once after its `main` registration, so a fresh page lands on Execution Center.
 
-Task Board occupies:
+Projects & tasks occupies:
 
-- `main` with `key: 'task-board'` — the project/task board.
+- `main` with `key: 'task-board'` — the project/task board, with a Status / Projects toggle.
 - `sidebar.panellist` with `id: 'task-board'`.
 - `conversation.session.header.actions` and `conversation.hero.options` — the `Project · Task` chip for a linked or blank session.
+
+The Status view is the four lifecycle columns. The Projects view shows the project list,
+project objective/background, task timeline (sorted by `dueAt ?? createdAt ?? completedAt`),
+task relations, and automations. The view choice is stored in
+`localStorage["dsh-task-core.view.v1"]`. Task cards count primary sessions only; the Task
+sessions dialog groups subagents in a collapsed section. New and edit dialogs accept a due
+date.
 
 ## Data flow
 
@@ -66,7 +74,7 @@ Task Board occupies:
 4. The page slices the completion list to 6 rows and increases the limit on scroll (`loadMore`).
 5. `session/wait` is used lazily to read the last assistant message for visible completion cards.
 
-The Task Bench client appends no session events. The Host memory service only injects
+The Execution Center client appends no session events. The Host memory service only injects
 Task Core snapshot context through `agent.inject()`; it never rewrites transcripts.
 
 ## Task Core
@@ -75,6 +83,10 @@ The Host half is a SQLite ledger under `$DSH_HOME/task-core/task-core.sqlite`:
 
 - `projects`, `project_workspaces`, `tasks`, `task_sessions`, `sessions`, `task_events`, and `meta`.
 - `memory_items`, `memory_candidates`, `memory_events`, `memory_sessions`, `memory_jobs`, and `session_briefs`.
+- `task_relations` — directed `depends_on` / `parent_of` and normalized `relates_to` links
+  inside one project. A task has at most one parent; directed cycles are rejected.
+- `automations` — one row per DSH schedule, pointing at the Task Core task that owns its
+  sessions.
 - Projects are logical; `project_workspaces` maps them to DSH workspaces. `sessions.project_id` is the session's current project.
 - `task_sessions` gives each session at most one primary task; a task can have many sessions.
 - The database holds task metadata, not session transcripts.
@@ -100,15 +112,39 @@ extraction after import is handled separately by the Memory service.
 The Host registers authenticated `POST` routes at `/task-core/<method>` and
 `/app/task-core/<method>`. The browser calls `snapshot`, `sessionInfo`, `createProject`,
 `createTask`, `updateTask`, `taskAction`, `startTask`, `createTaskFromSession`,
-`linkSession`, `unlinkSession`, the memory review methods, and `requestExtraction`.
+`linkSession`, `unlinkSession`, `addTaskRelation`, `removeTaskRelation`, `syncAutomations`,
+the memory review methods, and `requestExtraction`.
 `startTask` uses `sessionController.create()` and links the resulting session before the
 client opens it.
 
-Task Board actions use `taskAction`: `submit_review`, `accept`, `reject`, `complete`,
+Projects & tasks actions use `taskAction`: `submit_review`, `accept`, `reject`, `complete`,
 `reopen`, and `cancel`. `accept` and `reject` are user-only; the HTTP route forces the
 user actor. Linking an existing session to a planned task activates it; removing the last
-session from an active task returns it to planned. Moving a task updates linked sessions
-and task-scoped memory.
+session from an active task returns it to planned. Moving a task updates linked sessions,
+task-scoped memory, and drops relations to tasks outside the new project. `buildTaskBrief`
+includes relation lines, so the agent sees dependencies, parents, children, and related tasks.
+
+## Automation service
+
+`automation-service.js` keeps DSH schedules and Task Core tasks in sync while DSH remains the
+authority for schedule definitions and delivery. On startup, on `schedule/changed` and
+`session/created`, and on a forced snapshot refresh (`refresh: true`), it reads the optional
+`schedule` service's `catalog()`:
+
+- `session` targets link to the task already linked to that session;
+- `new_once` and `new` targets reuse a linked task if one exists, otherwise the service
+  creates a task with `source = 'automation'` in the target workspace's project (or `Inbox`);
+  delivered sessions are linked as primary sessions, and `new` schedules read
+  `schedule.history()` to discover them;
+- schedule metadata is upserted into `automations`, and schedules missing from the catalog
+  are marked `missing`.
+
+When the `schedule` service is unavailable or its catalog cannot be read, the route still
+works and automations sync is skipped, leaving existing mappings in place. A row becomes
+`missing` only after its schedule disappears from a successful catalog read. The project
+view's Automations section displays the mapped rows with a shortcut to the latest session.
+Memory extraction treats source kind `schedule` as human input. See
+[TASK_CORE.md](TASK_CORE.md) for the record shape.
 
 ## Memory service
 
@@ -117,7 +153,7 @@ records bounded memory evidence (session ID plus sequence range) without copying
 transcript. The extraction queue is durable in `memory_jobs`:
 
 - `turn/end` and session-link/task-field changes schedule extraction after a 1.5 s
-  debounce; `requestExtraction` or Task Board **Scan history** enqueues jobs directly.
+  debounce; `requestExtraction` or Projects & tasks **Scan history** enqueues jobs directly.
 - The service drains jobs sequentially, builds a bounded digest from new human/assistant
   messages and a tool-call summary, and calls the profile's default model with low
   reasoning effort.

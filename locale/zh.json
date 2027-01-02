@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "任务中心",
-    "description": "Task Bench（任务中心）查看进行中、待处理、未读完成的会话；Task Board（任务板）管理项目、任务、关联会话，以及任务/项目记忆。",
+    "title": "执行中心",
+    "description": "执行中心查看进行中、待处理、未读完成的会话；任务和项目管理项目、任务、关系、关联会话、记忆与自动化任务。",
     "detail": "docs/DETAIL.md"
   }
 }

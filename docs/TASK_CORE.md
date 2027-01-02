@@ -1,7 +1,7 @@
 # Task Core
 
-Task Core is the Host-side ledger and memory layer behind **Task Board** and the session
-links shown by **Task Bench**. It is not a second session store: DSH remains the authority
+Task Core is the Host-side ledger and memory layer behind **Projects & tasks** and the session
+links shown by **Execution Center**. It is not a second session store: DSH remains the authority
 for session events, while Task Core stores projects, tasks, links, durable memory, and
 bounded evidence pointers. Session transcripts and attachments are not copied into this
 database.
@@ -13,7 +13,7 @@ $DSH_HOME/task-core/task-core.sqlite
 ```
 
 The database uses Node's built-in `node:sqlite`, WAL mode, and `PRAGMA user_version` for
-schema generation (currently version 3). It contains:
+schema generation (currently version 4). It contains:
 
 | Table | Purpose |
 | --- | --- |
@@ -30,6 +30,8 @@ schema generation (currently version 3). It contains:
 | `memory_sessions` | Per-session last extracted event sequence and last error |
 | `memory_jobs` | Durable extraction queue (`pending` / `running` / `done` / `error`) |
 | `session_briefs` | Last brief revision injected into each session |
+| `task_relations` | Logical links between tasks in one project (`depends_on` / `parent_of` / `relates_to`) |
+| `automations` | Durable mapping from a DSH schedule to a Task Core task |
 
 ## Initial import
 
@@ -51,13 +53,15 @@ The first Host activation runs a metadata-only scan:
 The scan sets `initial_import_done`. Later sessions are indexed and mapped to a project, but
 do not create tasks automatically by default. Initial import does **not** call an LLM and
 does **not** extract memory; memory backfill is started explicitly with `requestExtraction`
-or the Task Board **Memory → Scan history** button.
+or the Projects & tasks **Memory → Scan history** button.
 
 ## Sessions and tasks
 
 `snapshot` returns tasks, projects, root session options (`sessions`), lifecycle counts,
-memory counts, and a `memory` summary. A session option carries its project, workspace,
-current linked task, and role.
+memory counts, a `memory` summary, `relations`, and `automations`. A session option carries
+its project, workspace, current linked task, and role. A task view carries
+`primarySessionCount` and `subagentSessionCount` in addition to `sessionCount`; each session
+entry includes `parentSessionId`.
 
 - A root session can be linked to at most one primary task. `linkSession` rejects
   subagent sessions and sessions already linked to another task.
@@ -69,13 +73,15 @@ current linked task, and role.
 - `createTaskFromSession` creates a task from a root session and links its subagents.
 - Moving a task to another project updates `tasks.project_id`, linked
   `sessions.project_id` rows, and task-scoped memory rows, and records a `moved` event.
-- The Task Board session dialog lists linked sessions and unassigned root sessions, can
-  create a new linked session, and can link or unlink existing sessions. The session chip
-  in a session header can also unlink its current task.
+- The Projects & tasks session dialog lists linked sessions and unassigned root sessions, can
+  create a new linked session, and can link or unlink existing sessions. Primary sessions and
+  subagent sessions are separated; the subagent section is collapsed by default and its rows
+  show the role and parent session title. The session chip in a session header can also
+  unlink its current task.
 
 ### Lifecycle and review
 
-`taskAction` is the lifecycle path used by the Task Board and agent tools:
+`taskAction` is the lifecycle path used by the Projects & tasks and agent tools:
 
 | Action | From | To | Notes |
 | --- | --- | --- | --- |
@@ -95,6 +101,55 @@ are not exposed as agent tools. Imported completed tasks remain `done` with
 `updateTask` edits metadata (`title`, `goal`, `acceptance`, `projectId`, and the optional
 phase/priority/due fields) and still accepts a lifecycle for older clients; the UI uses
 `taskAction` for review transitions.
+
+### Task relations
+
+`task_relations` stores directed logical links between two tasks in the same project:
+
+| `type` | Meaning | Constraints |
+| --- | --- | --- |
+| `depends_on` | `from` depends on `to` | Directed; cycles rejected (`relation_cycle`) |
+| `parent_of` | `from` is the parent of `to` | Directed; one parent per task; cycles rejected |
+| `relates_to` | Undirected association | IDs are normalized by sorting; duplicates collapse to one row |
+
+- `addTaskRelation({ fromTaskId, toTaskId, type })` rejects unknown types, self-relations,
+  tasks from different projects, duplicate rows, a second parent, and cycles for directed
+  types. It records a task event and triggers a memory/brief refresh for both tasks.
+- `removeTaskRelation({ relationId })` deletes the row, records an event, and refreshes the
+  affected task briefs.
+- Projects & tasks shows relations in the project view and lets the user add or remove
+  them. The relation editor is a list, not a graph renderer.
+- `buildTaskBrief` adds relation lines (`Depends on`, `Blocks`, `Child task`, `Parent task`,
+  `Related`) and includes the relation signature in the brief revision.
+- Moving a task to another project deletes its relations to tasks that stay in the old
+  project and re-homes the remaining relations in the new project.
+
+### Automation mapping
+
+`automation-service.js` maps DSH schedules onto Task Core so scheduled sessions belong to a
+project and task. DSH remains the authority for schedule definitions, delivery, and history;
+the `automations` row stores only a compact display copy.
+
+- `schedule.catalog()` supplies the current schedules. Targets can be an existing `session`
+  (one session receives every occurrence), `new_once` (the first delivery creates a session
+  that later deliveries reuse), or `new` (each delivery creates a fresh session).
+- For a target session, the service reuses the task already linked to that session. If no
+  task is linked, it creates one with `source = 'automation'`. The project comes from the
+  target's `create.workspaceId` when present, otherwise from the target session's project,
+  otherwise `Inbox`.
+- Sessions created by schedules are indexed and linked as primary sessions of that task.
+  For `new` schedules, `schedule.history()` is read (bounded) to find delivered sessions.
+- `automations` records `scheduleId`, `taskId`, `title`, `kind`, `rule`, `scheduled_at`,
+  `status`, `target_kind`, `target_session_id`, `last_session_id`, `last_delivery_at`, and
+  `last_sync_at`. `snapshot.automations` joins the task and project titles and counts the
+  task's primary sessions.
+- Sync runs on startup, on `schedule/changed` and `session/created` events, on a
+  `refresh: true` snapshot, and through `syncAutomations`. Schedules absent from the catalog
+  are marked `missing`; the plugin never creates or edits DSH schedules.
+- The project view lists a project's automations with their status, rule, next/last run,
+  linked task, and primary session count, and can open the latest session.
+- Memory extraction treats user messages with source `schedule` as human input, so scheduled
+  prompts contribute to task/project memory.
 
 ## Memory model
 
@@ -122,7 +177,7 @@ Project memory follows `settings_json.memoryPolicy`:
 | `auto` | Project candidates auto-promote as well. |
 | `manual` | All project candidates stay pending until reviewed. |
 
-The Task Board **Memory** dialog shows pending candidates and active items, offers
+The Projects & tasks **Memory** dialog shows pending candidates and active items, offers
 Approve/Dismiss on candidates and Archive on active items, and sets the policy for the
 selected project. There is no FTS or vector index yet; search and dedupe use normalized
 text and SQL matching.
@@ -143,7 +198,8 @@ Memory extraction is asynchronous and survives restarts through `memory_jobs`:
    bounded digest: task title/goal/acceptance, project name/objective/background, current
    todo list, the first two and last six human messages, the last four assistant messages,
    and a bounded tool-call summary. Non-human user events (runtime context, injected
-   Task Core snapshots) are excluded.
+   Task Core snapshots) are excluded. "Human" includes source kinds `user`,
+   `answer_to_pending_question`, and `schedule`, so scheduled prompts are extracted.
 4. The digest goes to the profile's default model with low reasoning effort, purpose
    `task-memory`, and a JSON-only system prompt. The prompt limits the run to four items
    and asks for short titles/bodies, supported claims, and existing memory IDs for
@@ -161,8 +217,9 @@ Subagent sessions are skipped; they inherit their parent task.
 ## Brief injection
 
 `buildTaskBrief` renders a compact snapshot for a linked task: project name/objective/
-background, task title/goal/acceptance, up to 10 active project memory items and up to 6
-active task memory items, plus guidance to use `task_memory` and `task_update`.
+background, task title/goal/acceptance, task relation lines, up to 10 active project memory
+items and up to 6 active task memory items, plus guidance to use `task_memory` and
+`task_update`.
 `buildProjectBrief` provides a project-only variant for unlinked sessions with project
 objective, background, or memory. Long fields are clipped and the output is bounded.
 
@@ -207,7 +264,7 @@ Each method accepts a JSON object and returns `{ ok: true, value }` or
 
 | Method | Input | Result |
 | --- | --- | --- |
-| `snapshot` | `{ refresh?: boolean }` | Projects, tasks, session options, lifecycle counts, memory counts, bootstrap state |
+| `snapshot` | `{ refresh?: boolean }` | Projects, tasks, relations, automations, session options, lifecycle counts, memory counts, bootstrap state |
 | `sessionInfo` | `{ sessionId }` | Session, project, linked task, role |
 | `createProject` | `{ name, objective?, background?, workspaceId? }` | Project |
 | `createTask` | `{ projectId?, workspaceId?, title, goal?, acceptance?, startNow? }` | Task and optional session |
@@ -217,6 +274,9 @@ Each method accepts a JSON object and returns `{ ok: true, value }` or
 | `createTaskFromSession` | `{ sessionId, projectId?, title?, goal? }` | Task and link |
 | `linkSession` | `{ sessionId, taskId }` | Task link |
 | `unlinkSession` | `{ sessionId }` | Task and removed links |
+| `addTaskRelation` | `{ fromTaskId, toTaskId, type }` | Created relation |
+| `removeTaskRelation` | `{ relationId }` | Removed relation |
+| `syncAutomations` | `{}` | Automation sync result |
 | `memorySnapshot` | `{ projectId?, taskId? }` | Active items, pending candidates, counts, extractor status |
 | `searchMemory` | `{ query, projectId?, taskId?, limit? }` | Active memory matches |
 | `listMemoryJobs` | `{ projectId?, sessionId?, limit? }` | Durable extraction jobs and status counts |
@@ -235,23 +295,30 @@ Each method accepts a JSON object and returns `{ ok: true, value }` or
 - A session has at most one task link; its role is `primary` for a normal session and
   `subagent` when attached to a parent task.
 - A task can have multiple sessions; a primary session can be removed and relinked.
+- Task cards count only primary sessions; the Task sessions dialog groups subagents under a
+  collapsed section. A subagent's session header shows its parent session.
 - New root sessions are automatically assigned to the project inferred from their
   workspace, but a task is not created automatically.
 - A task with no workspace starts in the DSH default directory when no project workspace or
-  task workspace exists; normal Task Board tasks choose the project default workspace or
+  task workspace exists; normal Projects & tasks tasks choose the project default workspace or
   the first available workspace.
 - Subagents inherit their parent session's task and do not receive separate briefs or
   independent memory extraction.
+- Scheduled sessions delivered to a `session` / `new_once` / `new` target are linked to the
+  automation task and inherit that task's project.
 
 ## Phase boundary
 
-Phase 2 owns the project/task/session ledger, task and project memory, extraction queue,
-brief injection, review UI, and agent tools. It does **not** yet include:
+Phase 3 owns the project/task/session ledger, task and project memory, extraction queue,
+brief injection, review UI, agent tools, the project view, task relations, due dates,
+subagent grouping, and automation mapping. It does **not** yet include:
 
 - FTS/vector memory search;
 - a richer project curator beyond exact-title dedupe and explicit `supersedesId`;
 - memory editing, pinning, or restoring archived/superseded items from the UI;
-- cancelled and archived Task Board views;
+- cancelled and archived Projects & tasks views;
+- a visual task-relation graph or cross-project relations;
+- editing DSH schedules from Projects & tasks (schedules are created and edited in DSH);
 - automatic initial history scanning (it is started from **Scan history**);
 - a per-project model override (extraction uses the profile default model with low
   reasoning effort);

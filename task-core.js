@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 const MEMORY_KINDS = new Set([
   'decision', 'constraint', 'convention', 'fact',
@@ -28,6 +28,8 @@ const DEFAULT_PROJECT_SETTINGS = Object.freeze({
 });
 
 const TASK_LIFECYCLES = new Set(['planned', 'active', 'review', 'done', 'cancelled']);
+
+const TASK_RELATION_TYPES = new Set(['depends_on', 'relates_to', 'parent_of']);
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -209,6 +211,38 @@ CREATE TABLE IF NOT EXISTS memory_jobs (
   finished_at INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS task_relations (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  from_task_id TEXT NOT NULL,
+  to_task_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (from_task_id, to_task_id, type),
+  FOREIGN KEY (from_task_id) REFERENCES tasks(id),
+  FOREIGN KEY (to_task_id) REFERENCES tasks(id),
+  FOREIGN KEY (project_id) REFERENCES projects(id)
+);
+
+CREATE TABLE IF NOT EXISTS automations (
+  schedule_id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  kind TEXT,
+  rule TEXT,
+  scheduled_at TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  target_kind TEXT,
+  target_session_id TEXT,
+  last_session_id TEXT,
+  last_delivery_at TEXT,
+  last_sync_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (task_id) REFERENCES tasks(id)
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_source_session
   ON tasks(source_session_id) WHERE source_session_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project_id);
@@ -220,6 +254,10 @@ CREATE INDEX IF NOT EXISTS idx_memory_candidates_status ON memory_candidates(pro
 CREATE INDEX IF NOT EXISTS idx_memory_events_project ON memory_events(project_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_memory_jobs_status ON memory_jobs(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_memory_jobs_session ON memory_jobs(session_id, status);
+CREATE INDEX IF NOT EXISTS idx_task_relations_project ON task_relations(project_id);
+CREATE INDEX IF NOT EXISTS idx_task_relations_from ON task_relations(from_task_id);
+CREATE INDEX IF NOT EXISTS idx_task_relations_to ON task_relations(to_task_id);
+CREATE INDEX IF NOT EXISTS idx_automations_task ON automations(task_id);
 `;
 
 export class TaskCoreError extends Error {
@@ -805,7 +843,7 @@ export class TaskCore {
     const row = this.getTaskRow(taskId);
     if (!row) return null;
     const sessionRows = this.db.prepare(`
-      SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title, s.origin AS session_origin
+      SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title, s.origin AS session_origin, s.parent_session_id AS session_parent_id
       FROM task_sessions ts
       LEFT JOIN sessions s ON s.id = ts.session_id
       WHERE ts.task_id = ?
@@ -924,8 +962,11 @@ export class TaskCore {
       title: session.session_title ?? null,
       role: session.role,
       origin: session.session_origin ?? null,
+      parentSessionId: session.session_parent_id ?? null,
     }));
     const primary = [...sessions].reverse().find(session => session.role === 'primary') ?? null;
+    const primarySessionCount = sessions.filter(session => session.role === 'primary').length;
+    const subagentSessionCount = sessions.filter(session => session.role === 'subagent').length;
     return {
       id: row.id,
       projectId: row.project_id,
@@ -948,6 +989,8 @@ export class TaskCore {
       archivedAt: row.archived_at ?? null,
       sessions,
       sessionCount: sessions.length,
+      primarySessionCount,
+      subagentSessionCount,
       primarySessionId: primary?.id ?? null,
       primarySessionTitle: primary?.title ?? null,
     };
@@ -981,7 +1024,7 @@ export class TaskCore {
       ORDER BY t.updated_at DESC, t.created_at DESC
     `).all();
     const sessionRows = this.db.prepare(`
-      SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title, s.origin AS session_origin
+      SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title, s.origin AS session_origin, s.parent_session_id AS session_parent_id
       FROM task_sessions ts
       LEFT JOIN sessions s ON s.id = ts.session_id
       ORDER BY ts.linked_at ASC, ts.session_id ASC
@@ -1040,12 +1083,59 @@ export class TaskCore {
     const projects = projectRows.map(row => this.projectView(row, countsByProject.get(row.id) ?? {
       total: 0, planned: 0, active: 0, review: 0, done: 0, cancelled: 0,
     }));
+    const relationRows = this.db.prepare(`
+      SELECT * FROM task_relations ORDER BY created_at ASC, id ASC
+    `).all();
+    const relations = relationRows.map(row => ({
+      id: row.id,
+      projectId: row.project_id,
+      fromTaskId: row.from_task_id,
+      toTaskId: row.to_task_id,
+      type: row.type,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+    const automationRows = this.db.prepare(`
+      SELECT a.*, t.project_id, t.title AS task_title, t.lifecycle AS task_lifecycle,
+             p.name AS project_name,
+             (SELECT COUNT(*) FROM task_sessions ts WHERE ts.task_id = a.task_id AND ts.role = 'primary') AS session_count
+      FROM automations a
+      LEFT JOIN tasks t ON t.id = a.task_id
+      LEFT JOIN projects p ON p.id = t.project_id
+      ORDER BY CASE a.status
+        WHEN 'active' THEN 0
+        WHEN 'paused' THEN 1
+        WHEN 'ended' THEN 2
+        ELSE 3
+      END, a.scheduled_at ASC, a.title COLLATE NOCASE
+    `).all();
+    const automations = automationRows.map(row => ({
+      scheduleId: row.schedule_id,
+      taskId: row.task_id,
+      projectId: row.project_id ?? null,
+      projectName: row.project_name ?? null,
+      taskTitle: row.task_title ?? null,
+      taskLifecycle: row.task_lifecycle ?? null,
+      title: row.title,
+      kind: row.kind ?? null,
+      rule: row.rule ?? null,
+      scheduledAt: row.scheduled_at ?? null,
+      status: row.status,
+      targetKind: row.target_kind ?? null,
+      targetSessionId: row.target_session_id ?? null,
+      lastSessionId: row.last_session_id ?? null,
+      lastDeliveryAt: row.last_delivery_at ?? null,
+      lastSyncAt: row.last_sync_at,
+      sessionCount: row.session_count ?? 0,
+    }));
 
     return {
       schemaVersion: DB_VERSION,
       tasks,
       projects,
       sessions,
+      relations,
+      automations,
       memory: {
         pendingCandidates: memoryCounts?.pending_candidates ?? 0,
         activeItems: memoryCounts?.active_items ?? 0,
@@ -1075,7 +1165,7 @@ export class TaskCore {
     const project = projectId ? this.getProjectRow(projectId) : null;
     const taskSessions = task
       ? this.db.prepare(`
-          SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title, s.origin AS session_origin
+          SELECT ts.task_id, ts.session_id, ts.role, s.title AS session_title, s.origin AS session_origin, s.parent_session_id AS session_parent_id
           FROM task_sessions ts
           LEFT JOIN sessions s ON s.id = ts.session_id
           WHERE ts.task_id = ?
@@ -1352,6 +1442,7 @@ export class TaskCore {
       || next.title !== task.title
       || next.goal !== task.goal
       || next.acceptance !== task.acceptance;
+    const affectedRelationTasks = new Set();
 
     const enteringReview = next.lifecycle === 'review' && task.lifecycle !== 'review';
     const rejecting = task.lifecycle === 'review' && next.lifecycle === 'active';
@@ -1405,6 +1496,23 @@ export class TaskCore {
           UPDATE memory_candidates SET project_id = ?, updated_at = ?
           WHERE task_id = ? AND scope = 'task' AND status = 'pending'
         `).run(next.projectId, now, taskId);
+        const relationRows = this.db.prepare(`
+          SELECT r.id,
+                 CASE WHEN r.from_task_id = ? THEN r.to_task_id ELSE r.from_task_id END AS other_task_id
+          FROM task_relations r
+          WHERE r.from_task_id = ? OR r.to_task_id = ?
+        `).all(taskId, taskId, taskId);
+        for (const relation of relationRows) {
+          const other = this.db.prepare('SELECT project_id FROM tasks WHERE id = ?').get(relation.other_task_id);
+          if (!other || other.project_id !== next.projectId) {
+            this.db.prepare('DELETE FROM task_relations WHERE id = ?').run(relation.id);
+          } else {
+            this.db.prepare(`
+              UPDATE task_relations SET project_id = ?, updated_at = ? WHERE id = ?
+            `).run(next.projectId, now, relation.id);
+          }
+          affectedRelationTasks.add(relation.other_task_id);
+        }
       }
       const eventType = enteringReview
         ? 'submitted_review'
@@ -1436,6 +1544,9 @@ export class TaskCore {
       }
       if (projectChanged) {
         this.notifyMemoryChanged({ projectId: next.projectId, taskId, previousProjectId: task.project_id });
+        for (const otherTaskId of affectedRelationTasks) {
+          this.notifyMemoryChanged({ taskId: otherTaskId });
+        }
       }
     }
 
@@ -2173,6 +2284,15 @@ export class TaskCore {
       ORDER BY pinned DESC, importance DESC, updated_at DESC
       LIMIT 6
     `).all(task.id);
+    const relationRows = this.db.prepare(`
+      SELECT r.type, r.from_task_id, r.to_task_id, ft.title AS from_title, tt.title AS to_title
+      FROM task_relations r
+      JOIN tasks ft ON ft.id = r.from_task_id
+      JOIN tasks tt ON tt.id = r.to_task_id
+      WHERE r.from_task_id = ? OR r.to_task_id = ?
+      ORDER BY r.type ASC, r.created_at ASC, r.id ASC
+      LIMIT 20
+    `).all(task.id, task.id);
     const clip = (value, max) => clampText(String(value ?? '').replace(/\s+/g, ' '), max);
     const lines = [
       '[Task Core memory]',
@@ -2194,6 +2314,23 @@ export class TaskCore {
     };
     pushItems('Project memory:', projectItems);
     pushItems('Task memory:', taskItems);
+    if (relationRows.length > 0) {
+      lines.push('Task relations:');
+      for (const relation of relationRows) {
+        const otherTitle = relation.from_task_id === task.id ? relation.to_title : relation.from_title;
+        if (relation.type === 'depends_on') {
+          lines.push(relation.from_task_id === task.id
+            ? `- Depends on: ${clip(otherTitle, 160)}`
+            : `- Blocks: ${clip(otherTitle, 160)}`);
+        } else if (relation.type === 'parent_of') {
+          lines.push(relation.from_task_id === task.id
+            ? `- Child task: ${clip(otherTitle, 160)}`
+            : `- Parent task: ${clip(otherTitle, 160)}`);
+        } else {
+          lines.push(`- Related: ${clip(otherTitle, 160)}`);
+        }
+      }
+    }
     lines.push('Use task_memory to search memory or add durable decisions, constraints, conventions, facts, and failed approaches. Use task_update with action submit_review when the work is ready for user acceptance.');
     const text = lines.join('\n');
     const signature = JSON.stringify({
@@ -2201,6 +2338,7 @@ export class TaskCore {
       task: [task.id, task.updated_at, task.title, task.goal, task.acceptance, task.project_id],
       projectMemory: projectItems.map(item => [item.id, item.updated_at, item.pinned, item.importance]),
       taskMemory: taskItems.map(item => [item.id, item.updated_at, item.pinned, item.importance]),
+      relations: relationRows.map(row => [row.type, row.from_task_id, row.to_task_id]),
     });
     return {
       text,
@@ -2368,5 +2506,193 @@ export class TaskCore {
         updated_at = excluded.updated_at
     `).run(sessionId, lastSeq, lastExtractedAt, lastError, now);
     return this.memorySessionState(sessionId);
+  }
+
+  relationView(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      fromTaskId: row.from_task_id,
+      toTaskId: row.to_task_id,
+      type: row.type,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  hasTaskRelationPath(fromTaskId, toTaskId, type, projectId) {
+    if (fromTaskId === toTaskId) return true;
+    const rows = this.db.prepare(`
+      SELECT from_task_id, to_task_id FROM task_relations WHERE project_id = ? AND type = ?
+    `).all(projectId, type);
+    const edges = new Map();
+    for (const row of rows) {
+      if (!edges.has(row.from_task_id)) edges.set(row.from_task_id, []);
+      edges.get(row.from_task_id).push(row.to_task_id);
+    }
+    const stack = [fromTaskId];
+    const seen = new Set();
+    while (stack.length > 0) {
+      const current = stack.pop();
+      if (current === toTaskId) return true;
+      if (seen.has(current)) continue;
+      seen.add(current);
+      for (const next of edges.get(current) ?? []) stack.push(next);
+    }
+    return false;
+  }
+
+  async addTaskRelation(payload = {}) {
+    let fromTaskId = typeof payload.fromTaskId === 'string' ? payload.fromTaskId.trim() : '';
+    let toTaskId = typeof payload.toTaskId === 'string' ? payload.toTaskId.trim() : '';
+    const type = clampText(payload.type, 40);
+    if (!fromTaskId || !toTaskId) throw new TaskCoreError('invalid_request', 'fromTaskId and toTaskId are required');
+    if (!TASK_RELATION_TYPES.has(type)) throw new TaskCoreError('invalid_request', 'Unknown task relation type');
+    if (fromTaskId === toTaskId) throw new TaskCoreError('invalid_relation', 'A task cannot relate to itself');
+    if (type === 'relates_to' && fromTaskId > toTaskId) [fromTaskId, toTaskId] = [toTaskId, fromTaskId];
+    const from = this.getTaskRow(fromTaskId);
+    const to = this.getTaskRow(toTaskId);
+    if (!from || !to) throw new TaskCoreError('task_not_found', 'Task was not found');
+    if (from.project_id !== to.project_id) {
+      throw new TaskCoreError('invalid_relation', 'Tasks must belong to the same project');
+    }
+    const existing = this.db.prepare(`
+      SELECT * FROM task_relations WHERE from_task_id = ? AND to_task_id = ? AND type = ?
+    `).get(fromTaskId, toTaskId, type);
+    if (existing) return { relation: this.relationView(existing), duplicate: true };
+    if (type === 'parent_of') {
+      const parent = this.db.prepare(`
+        SELECT * FROM task_relations WHERE to_task_id = ? AND type = 'parent_of'
+      `).get(toTaskId);
+      if (parent) throw new TaskCoreError('task_already_has_parent', 'This task already has a parent task');
+    }
+    if (type !== 'relates_to' && this.hasTaskRelationPath(toTaskId, fromTaskId, type, from.project_id)) {
+      throw new TaskCoreError('relation_cycle', 'This relation would create a cycle');
+    }
+    const id = uid('rel');
+    const now = nowMs();
+    this.tx(() => {
+      this.db.prepare(`
+        INSERT INTO task_relations (id, project_id, from_task_id, to_task_id, type, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(id, from.project_id, fromTaskId, toTaskId, type, now, now);
+      this.recordTaskEvent(fromTaskId, from.project_id, 'relation_added', 'user', {
+        relationId: id,
+        type,
+        fromTaskId,
+        toTaskId,
+      }, now);
+    });
+    const row = this.db.prepare('SELECT * FROM task_relations WHERE id = ?').get(id);
+    this.notifyMemoryChanged({ projectId: from.project_id, taskId: fromTaskId });
+    this.notifyMemoryChanged({ projectId: from.project_id, taskId: toTaskId });
+    return { relation: this.relationView(row) };
+  }
+
+  async removeTaskRelation(payload = {}) {
+    const relationId = typeof payload.relationId === 'string' ? payload.relationId : '';
+    if (!relationId) throw new TaskCoreError('invalid_request', 'relationId is required');
+    const row = this.db.prepare('SELECT * FROM task_relations WHERE id = ?').get(relationId);
+    if (!row) return { removed: false };
+    const now = nowMs();
+    this.tx(() => {
+      this.db.prepare('DELETE FROM task_relations WHERE id = ?').run(relationId);
+      this.recordTaskEvent(row.from_task_id, row.project_id, 'relation_removed', 'user', {
+        relationId,
+        type: row.type,
+        fromTaskId: row.from_task_id,
+        toTaskId: row.to_task_id,
+      }, now);
+    });
+    this.notifyMemoryChanged({ projectId: row.project_id, taskId: row.from_task_id });
+    this.notifyMemoryChanged({ projectId: row.project_id, taskId: row.to_task_id });
+    return { removed: true, relation: this.relationView(row) };
+  }
+
+  ensureProjectForWorkspace(workspaceId, now = nowMs()) {
+    if (typeof workspaceId === 'string' && workspaceId.trim() !== '') {
+      const workspace = this.workspaceRegistry?.get?.(workspaceId.trim());
+      if (workspace) return this.ensureWorkspaceProject(workspace, now);
+    }
+    return this.ensureInbox(now);
+  }
+
+  async createAutomationTask({ title, projectId, workspaceId } = {}) {
+    const name = clampText(title, 200);
+    if (!name) throw new TaskCoreError('invalid_request', 'Task title is required');
+    const pid = await this.resolveProjectId(projectId);
+    const project = this.getProjectRow(pid);
+    if (!project) throw new TaskCoreError('project_not_found', 'Project was not found');
+    const now = nowMs();
+    const id = uid('task');
+    const workspace = typeof workspaceId === 'string' && workspaceId.trim() !== ''
+      ? workspaceId.trim()
+      : project.default_workspace_id ?? null;
+    this.tx(() => {
+      this.db.prepare(`
+        INSERT INTO tasks
+          (id, project_id, workspace_id, title, goal, acceptance, phase, priority, due_at,
+           lifecycle, review_state, completed_by, source, source_session_id,
+           created_at, updated_at, completed_at, archived_at)
+        VALUES (?, ?, ?, ?, '', '', NULL, NULL, NULL, 'planned', 'unreviewed', NULL, 'automation', NULL, ?, ?, NULL, NULL)
+      `).run(id, pid, workspace, name, now, now);
+      this.recordTaskEvent(id, pid, 'created', 'system', { automation: true }, now);
+    });
+    return this.taskViewForId(id);
+  }
+
+  getAutomation(scheduleId) {
+    if (typeof scheduleId !== 'string' || scheduleId === '') return null;
+    return this.db.prepare('SELECT * FROM automations WHERE schedule_id = ?').get(scheduleId) ?? null;
+  }
+
+  upsertAutomation(input = {}) {
+    const scheduleId = typeof input.scheduleId === 'string' ? input.scheduleId.trim() : '';
+    if (!scheduleId) throw new TaskCoreError('invalid_request', 'scheduleId is required');
+    const taskId = typeof input.taskId === 'string' ? input.taskId.trim() : '';
+    if (!taskId) throw new TaskCoreError('invalid_request', 'taskId is required');
+    const title = clampText(input.title, 200) || scheduleId;
+    const kind = clampText(input.kind, 40) || null;
+    const rule = typeof input.rule === 'string' && input.rule.trim() !== '' ? clampText(input.rule, 1000) : null;
+    const scheduledAt = clampText(input.scheduledAt, 80) || null;
+    const status = clampText(input.status, 40) || 'active';
+    const targetKind = clampText(input.targetKind, 40) || null;
+    const targetSessionId = clampText(input.targetSessionId, 200) || null;
+    const lastSessionId = clampText(input.lastSessionId, 200) || null;
+    const lastDeliveryAt = clampText(input.lastDeliveryAt, 80) || null;
+    const now = nowMs();
+    const existing = this.getAutomation(scheduleId);
+    this.tx(() => {
+      if (existing) {
+        this.db.prepare(`
+          UPDATE automations SET
+            task_id = ?, title = ?, kind = ?, rule = ?, scheduled_at = ?, status = ?,
+            target_kind = ?, target_session_id = ?, last_session_id = ?, last_delivery_at = ?,
+            last_sync_at = ?, updated_at = ?
+          WHERE schedule_id = ?
+        `).run(taskId, title, kind, rule, scheduledAt, status, targetKind, targetSessionId, lastSessionId, lastDeliveryAt, now, now, scheduleId);
+      } else {
+        this.db.prepare(`
+          INSERT INTO automations
+            (schedule_id, task_id, title, kind, rule, scheduled_at, status, target_kind,
+             target_session_id, last_session_id, last_delivery_at, last_sync_at, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(scheduleId, taskId, title, kind, rule, scheduledAt, status, targetKind, targetSessionId, lastSessionId, lastDeliveryAt, now, now, now);
+      }
+    });
+    return this.getAutomation(scheduleId);
+  }
+
+  markAutomationsMissing(knownIds) {
+    const known = new Set(knownIds ?? []);
+    const now = nowMs();
+    const rows = this.db.prepare('SELECT schedule_id, status FROM automations').all();
+    for (const row of rows) {
+      if (known.has(row.schedule_id) || row.status === 'missing') continue;
+      this.db.prepare(`
+        UPDATE automations SET status = 'missing', updated_at = ? WHERE schedule_id = ?
+      `).run(now, row.schedule_id);
+    }
   }
 }

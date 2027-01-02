@@ -1,8 +1,8 @@
 {
   "name": "dsh-task-bench",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
-  "description": "Task Bench and Task Board for DeepSeek Harness: session attention, projects, tasks, linked sessions, and task/project memory.",
+  "description": "Execution Center and Projects & tasks for DeepSeek Harness: session attention, projects, tasks, task relations, linked sessions, memory, and automations.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -14,6 +14,7 @@
     "task-core.js",
     "memory-service.js",
     "agent-tools.js",
+    "automation-service.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
@@ -51,6 +52,9 @@
     "task-core",
     "task-memory",
     "project-memory",
+    "project-view",
+    "task-relations",
+    "automation",
     "agent",
     "sessions",
     "unread"

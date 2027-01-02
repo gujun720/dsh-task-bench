@@ -72,6 +72,71 @@ window.__ModuleLoader__.load({
       }
     }
 
+    function relationTypeLabel(t, type) {
+      switch (type) {
+        case 'depends_on': return t('relationDependsOn');
+        case 'parent_of': return t('relationParentOf');
+        case 'relates_to': return t('relationRelatesTo');
+        default: return type || '';
+      }
+    }
+
+    function memoryPolicyLabel(t, policy) {
+      switch (policy) {
+        case 'auto': return t('memoryPolicyAuto');
+        case 'manual': return t('memoryPolicyManual');
+        default: return t('memoryPolicyHybrid');
+      }
+    }
+
+    function automationStatusLabel(t, status) {
+      switch (status) {
+        case 'active': return t('automationStatusActive');
+        case 'paused': return t('automationStatusPaused');
+        case 'ended': return t('automationStatusEnded');
+        case 'missing': return t('automationStatusMissing');
+        default: return status || '';
+      }
+    }
+
+    function automationTargetLabel(t, kind) {
+      switch (kind) {
+        case 'session': return t('automationTargetSession');
+        case 'new_once': return t('automationTargetNewOnce');
+        case 'new': return t('automationTargetNew');
+        default: return t('automationTargetUnknown');
+      }
+    }
+
+    function formatDateValue(value) {
+      if (value === null || value === undefined || value === '') return '';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return String(value);
+      return date.toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' });
+    }
+
+    function formatDateTimeValue(value) {
+      if (value === null || value === undefined || value === '') return '';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return String(value);
+      return date.toLocaleString(undefined, {
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+      });
+    }
+
+    function dateInputValue(value) {
+      if (!Number.isFinite(value) || value <= 0) return '';
+      const date = new Date(value);
+      const pad = number => String(number).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    }
+
+    function parseDateInputValue(value) {
+      if (typeof value !== 'string' || value.trim() === '') return null;
+      const timestamp = new Date(`${value.trim()}T00:00:00`).getTime();
+      return Number.isFinite(timestamp) ? timestamp : null;
+    }
+
     const EMPTY = Object.freeze({
       phase: 'loading',
       rows: [],
@@ -85,8 +150,8 @@ window.__ModuleLoader__.load({
     });
 
     const zh = {
-      panel: '任务中心',
-      title: '任务中心',
+      panel: '执行中心',
+      title: '执行中心',
       newTask: '新会话',
       newTaskFailed: '新建会话失败',
       subtitle: '{running} 个进行中 · {pending} 个待处理 · {unread} 个未读完成',
@@ -134,7 +199,7 @@ window.__ModuleLoader__.load({
       pendingFoot: '打开会话后作答',
       sourceWeb: 'Web',
       ungrouped: '未分组',
-      taskBoard: '任务板',
+      taskBoard: '任务和项目',
       taskBoardSubtitle: '{total} 个任务 · {planned} 待开始 · {active} 进行中 · {review} 待验收 · {done} 已完结',
       newProject: '新建项目',
       newBoardTask: '新建任务',
@@ -162,7 +227,7 @@ window.__ModuleLoader__.load({
       openSession: '打开会话',
       complete: '完成',
       reopen: '重新打开',
-      taskBoardError: '任务板加载失败',
+      taskBoardError: '任务和项目加载失败',
       taskBoardImportedHint: '已导入 {n} 个历史任务',
       startFailed: '启动任务失败',
       taskMoved: '已移动到项目：{project}',
@@ -172,7 +237,7 @@ window.__ModuleLoader__.load({
       openFailed: '打开会话失败',
       taskUnassigned: '未归属',
       linkExistingTask: '关联已有任务',
-      openTaskBoard: '打开任务板',
+      openTaskBoard: '打开任务和项目',
       sessionTask: '会话归属',
       currentProject: '当前项目',
       currentTask: '当前任务',
@@ -233,6 +298,53 @@ window.__ModuleLoader__.load({
       memoryPolicyAuto: '自动采纳',
       memoryPolicyManual: '全部人工确认',
       memoryPolicyHint: '任务记忆会自动采纳；项目记忆按此策略处理。',
+      viewBoard: '状态',
+      viewProjects: '项目',
+      projectListTitle: '项目',
+      projectTimeline: '时间线',
+      projectTimelineHint: '按任务创建/截止日期排列',
+      projectRelations: '任务关系',
+      projectAutomations: '自动化任务',
+      projectNoTasks: '这个项目还没有任务',
+      projectNoRelations: '还没有任务关系。可以添加依赖、上下级或相关关系。',
+      projectNoAutomations: '这个项目没有自动化任务',
+      projectTaskCount: '{n} 个任务',
+      projectTaskCountOne: '1 个任务',
+      timelineCreated: '创建 {date}',
+      timelineDue: '截止 {date}',
+      timelineCompleted: '完成 {date}',
+      timelineUpdated: '更新 {date}',
+      timelineNoDate: '未设置日期',
+      relationType: '关系',
+      relationDependsOn: '依赖',
+      relationRelatesTo: '相关',
+      relationParentOf: '包含',
+      relationFrom: '起始任务',
+      relationTo: '目标任务',
+      relationAdd: '添加关系',
+      relationRemove: '移除关系',
+      relationSelf: '不能创建与自身的关系',
+      relationNeedTwoTasks: '至少需要两个任务才能添加关系',
+      automationBadge: '自动化',
+      automationStatusActive: '运行中',
+      automationStatusPaused: '已暂停',
+      automationStatusEnded: '已结束',
+      automationStatusMissing: '来源已删除',
+      automationNextRun: '下次运行 {date}',
+      automationLastRun: '上次运行 {date}',
+      automationTargetSession: '固定会话',
+      automationTargetNewOnce: '首次新建后复用',
+      automationTargetNew: '每次新建会话',
+      automationTargetUnknown: '未指定会话',
+      automationLinkedTask: '归属任务',
+      automationSessions: '{n} 个主会话',
+      automationSessionOne: '1 个主会话',
+      automationNoSession: '尚无运行会话',
+      automationOpenLast: '打开最近会话',
+      dueDate: '截止日期',
+      clearDueDate: '清除日期',
+      primarySessionsSection: '主会话',
+      subagentSessionsSection: '子 Agent（{n}）',
       taskTitleRequired: '请填写任务标题',
       projectNameRequired: '请填写项目名称',
       lifecyclePlanned: '待开始',
@@ -243,8 +355,8 @@ window.__ModuleLoader__.load({
     };
 
     const en = {
-      panel: 'Task Bench',
-      title: 'Task Bench',
+      panel: 'Execution Center',
+      title: 'Execution Center',
       newTask: 'New session',
       newTaskFailed: 'Could not start a new session',
       subtitle: '{running} running · {pending} pending · {unread} unread',
@@ -292,7 +404,7 @@ window.__ModuleLoader__.load({
       pendingFoot: 'Open the session to answer',
       sourceWeb: 'Web',
       ungrouped: 'Ungrouped',
-      taskBoard: 'Task Board',
+      taskBoard: 'Projects & tasks',
       taskBoardSubtitle: '{total} tasks · {planned} planned · {active} in progress · {review} in review · {done} done',
       newProject: 'New project',
       newBoardTask: 'New task',
@@ -320,7 +432,7 @@ window.__ModuleLoader__.load({
       openSession: 'Open session',
       complete: 'Complete',
       reopen: 'Reopen',
-      taskBoardError: 'Could not load Task Board',
+      taskBoardError: 'Could not load Projects & tasks',
       taskBoardImportedHint: '{n} historical tasks imported',
       startFailed: 'Could not start the task',
       taskMoved: 'Moved to project: {project}',
@@ -330,7 +442,7 @@ window.__ModuleLoader__.load({
       openFailed: 'Could not open the session',
       taskUnassigned: 'Unassigned',
       linkExistingTask: 'Link an existing task',
-      openTaskBoard: 'Open Task Board',
+      openTaskBoard: 'Open Projects & tasks',
       sessionTask: 'Session assignment',
       currentProject: 'Current project',
       currentTask: 'Current task',
@@ -391,6 +503,53 @@ window.__ModuleLoader__.load({
       memoryPolicyAuto: 'Auto-accept',
       memoryPolicyManual: 'Review everything',
       memoryPolicyHint: 'Task memory is accepted automatically; project memory follows this policy.',
+      viewBoard: 'Status',
+      viewProjects: 'Projects',
+      projectListTitle: 'Projects',
+      projectTimeline: 'Timeline',
+      projectTimelineHint: 'Ordered by task created or due date',
+      projectRelations: 'Task relations',
+      projectAutomations: 'Automations',
+      projectNoTasks: 'This project has no tasks yet',
+      projectNoRelations: 'No task relations yet. Add a dependency, parent, or related link.',
+      projectNoAutomations: 'No automations in this project',
+      projectTaskCount: '{n} tasks',
+      projectTaskCountOne: '1 task',
+      timelineCreated: 'Created {date}',
+      timelineDue: 'Due {date}',
+      timelineCompleted: 'Completed {date}',
+      timelineUpdated: 'Updated {date}',
+      timelineNoDate: 'No date',
+      relationType: 'Relation',
+      relationDependsOn: 'Depends on',
+      relationRelatesTo: 'Related',
+      relationParentOf: 'Parent of',
+      relationFrom: 'From task',
+      relationTo: 'To task',
+      relationAdd: 'Add relation',
+      relationRemove: 'Remove relation',
+      relationSelf: 'A task cannot relate to itself',
+      relationNeedTwoTasks: 'At least two tasks are required',
+      automationBadge: 'Auto',
+      automationStatusActive: 'Active',
+      automationStatusPaused: 'Paused',
+      automationStatusEnded: 'Ended',
+      automationStatusMissing: 'Source removed',
+      automationNextRun: 'Next run {date}',
+      automationLastRun: 'Last run {date}',
+      automationTargetSession: 'Existing session',
+      automationTargetNewOnce: 'New session, reused',
+      automationTargetNew: 'New session each run',
+      automationTargetUnknown: 'No target session',
+      automationLinkedTask: 'Linked task',
+      automationSessions: '{n} primary sessions',
+      automationSessionOne: '1 primary session',
+      automationNoSession: 'No sessions yet',
+      automationOpenLast: 'Open latest session',
+      dueDate: 'Due date',
+      clearDueDate: 'Clear date',
+      primarySessionsSection: 'Primary sessions',
+      subagentSessionsSection: 'Subagents ({n})',
       taskTitleRequired: 'Task title is required',
       projectNameRequired: 'Project name is required',
       lifecyclePlanned: 'Planned',
@@ -1004,6 +1163,7 @@ window.__ModuleLoader__.load({
       const [title, setTitle] = React.useState('');
       const [goal, setGoal] = React.useState('');
       const [acceptance, setAcceptance] = React.useState('');
+      const [dueDate, setDueDate] = React.useState('');
       const [projectId, setProjectId] = React.useState(props.defaultProjectId || projects[0]?.id || 'inbox');
       const [workspaceId, setWorkspaceId] = React.useState(props.defaultWorkspaceId || '');
       const [busy, setBusy] = React.useState(false);
@@ -1022,6 +1182,7 @@ window.__ModuleLoader__.load({
             title: title.trim(),
             goal: goal.trim(),
             acceptance: acceptance.trim(),
+            dueAt: parseDateInputValue(dueDate),
             projectId: projectId || 'inbox',
             workspaceId: workspaceId || null,
             startNow: !!startNow,
@@ -1071,6 +1232,15 @@ window.__ModuleLoader__.load({
           })
         ),
         h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('dueDate')),
+          h('input', {
+            className: 'tb-input',
+            type: 'date',
+            value: dueDate,
+            onChange: function (event) { setDueDate(event.target.value); },
+          })
+        ),
+        h('div', { className: 'tb-field' },
           h('span', { className: 'tb-label' }, t('project')),
           h('select', {
             className: 'tb-select',
@@ -1109,6 +1279,7 @@ window.__ModuleLoader__.load({
       const [title, setTitle] = React.useState(task.title || '');
       const [goal, setGoal] = React.useState(task.goal || '');
       const [acceptance, setAcceptance] = React.useState(task.acceptance || '');
+      const [dueDate, setDueDate] = React.useState(dateInputValue(task.dueAt));
       const [projectId, setProjectId] = React.useState(task.projectId || 'inbox');
       const [busy, setBusy] = React.useState(false);
       const [error, setError] = React.useState(null);
@@ -1127,6 +1298,7 @@ window.__ModuleLoader__.load({
             title: title.trim(),
             goal: goal.trim(),
             acceptance: acceptance.trim(),
+            dueAt: parseDateInputValue(dueDate),
             projectId: projectId || 'inbox',
           });
           props.onSaved(result);
@@ -1179,6 +1351,15 @@ window.__ModuleLoader__.load({
           })
         ),
         h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('dueDate')),
+          h('input', {
+            className: 'tb-input',
+            type: 'date',
+            value: dueDate,
+            onChange: function (event) { setDueDate(event.target.value); },
+          })
+        ),
+        h('div', { className: 'tb-field' },
           h('span', { className: 'tb-label' }, t('project')),
           h('select', {
             className: 'tb-select',
@@ -1199,7 +1380,18 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(null);
       const [error, setError] = React.useState(null);
       const [query, setQuery] = React.useState('');
+      const [showSubagents, setShowSubagents] = React.useState(false);
       const linked = task.sessions || [];
+      const primarySessions = linked.filter(function (session) {
+        return session.role !== 'subagent' && session.origin !== 'subagent';
+      });
+      const subagentSessions = linked.filter(function (session) {
+        return session.role === 'subagent' || session.origin === 'subagent';
+      });
+      const currentPrimary = primarySessions.find(function (session) { return session.id === task.primarySessionId; });
+      const orderedPrimary = currentPrimary
+        ? [currentPrimary].concat(primarySessions.filter(function (session) { return session.id !== currentPrimary.id; }))
+        : primarySessions;
       const needle = query.trim().toLowerCase();
       const linkable = sessions
         .filter(function (session) {
@@ -1272,17 +1464,16 @@ window.__ModuleLoader__.load({
           )
         ),
         h('div', { className: 'tb-field' },
-          h('span', { className: 'tb-label' }, t('linkedSessions'))
+          h('span', { className: 'tb-label' }, t('primarySessionsSection'))
         ),
-        linked.length === 0
+        orderedPrimary.length === 0
           ? h('div', { className: 'tb-note' }, t('noLinkedSessions'))
-          : h('div', { className: 'tb-linklist' }, linked.map(function (session) {
-            const subagent = session.role === 'subagent' || session.origin === 'subagent';
+          : h('div', { className: 'tb-linklist' }, orderedPrimary.map(function (session) {
             return h('div', { className: 'tb-linkitem tb-linkitem-static', key: session.id },
               h('div', { className: 'tb-linkitem-main' },
                 h('span', { className: 'tb-linkitem-title', title: session.title || t('unnamedSession') }, session.title || t('unnamedSession')),
                 h('span', { className: 'tb-linkitem-meta' },
-                  h('span', null, subagent ? t('sessionRoleSubagent') : t('sessionRolePrimary'))
+                  h('span', null, t('sessionRolePrimary'))
                 )
               ),
               h('div', { className: 'tb-row-actions' },
@@ -1291,17 +1482,46 @@ window.__ModuleLoader__.load({
                   className: 'tb-btn',
                   onClick: function () { props.onOpenSession(session.id); },
                 }, t('openSession')),
-                subagent
-                  ? null
-                  : h('button', {
-                    type: 'button',
-                    className: 'tb-btn',
-                    disabled: !!busy,
-                    onClick: function () { void unlink(session.id); },
-                  }, t('unlink'))
+                h('button', {
+                  type: 'button',
+                  className: 'tb-btn',
+                  disabled: !!busy,
+                  onClick: function () { void unlink(session.id); },
+                }, t('unlink'))
               )
             );
           })),
+        subagentSessions.length > 0
+          ? h('div', { className: 'tb-field' },
+            h('button', {
+              type: 'button',
+              className: 'tb-session-toggle',
+              'aria-expanded': showSubagents,
+              onClick: function () { setShowSubagents(!showSubagents); },
+            }, `${showSubagents ? '▾' : '▸'} ${t('subagentSessionsSection', { n: subagentSessions.length })}`),
+            showSubagents
+              ? h('div', { className: 'tb-linklist' }, subagentSessions.map(function (session) {
+                const parent = linked.find(function (item) { return item.id === session.parentSessionId; });
+                return h('div', { className: 'tb-linkitem tb-linkitem-static', key: session.id },
+                  h('div', { className: 'tb-linkitem-main' },
+                    h('span', { className: 'tb-linkitem-title', title: session.title || t('unnamedSession') }, session.title || t('unnamedSession')),
+                    h('span', { className: 'tb-linkitem-meta' },
+                      h('span', null, t('sessionRoleSubagent')),
+                      parent?.title ? h('span', null, parent.title) : null
+                    )
+                  ),
+                  h('div', { className: 'tb-row-actions' },
+                    h('button', {
+                      type: 'button',
+                      className: 'tb-btn',
+                      onClick: function () { props.onOpenSession(session.id); },
+                    }, t('openSession'))
+                  )
+                );
+              }))
+              : null
+          )
+          : null,
         h('div', { className: 'tb-field' },
           h('span', { className: 'tb-label' }, t('linkExistingSession')),
           h('input', {
@@ -1557,6 +1777,270 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function ProjectView(props) {
+      const t = translate;
+      const projects = props.projects || [];
+      const tasks = props.tasks || [];
+      const relations = props.relations || [];
+      const automations = props.automations || [];
+      const selectedProjectId = props.selectedProjectId;
+      const project = projects.find(function (item) { return item.id === selectedProjectId; }) || null;
+      const projectTasks = tasks.filter(function (task) { return task.projectId === selectedProjectId; });
+      const taskById = new Map(projectTasks.map(function (task) { return [task.id, task]; }));
+      const projectRelations = relations.filter(function (relation) { return relation.projectId === selectedProjectId; });
+      const projectAutomations = automations.filter(function (automation) { return automation.projectId === selectedProjectId; });
+      const automationByTask = new Map();
+      for (const automation of automations) {
+        if (!automationByTask.has(automation.taskId)) automationByTask.set(automation.taskId, automation);
+      }
+      const [fromTaskId, setFromTaskId] = React.useState(projectTasks[0]?.id || '');
+      const [toTaskId, setToTaskId] = React.useState(projectTasks[1]?.id || projectTasks[0]?.id || '');
+      const [relationType, setRelationType] = React.useState('depends_on');
+      const [busy, setBusy] = React.useState(false);
+      const [error, setError] = React.useState(null);
+
+      React.useEffect(function () {
+        const first = projectTasks[0]?.id || '';
+        const second = projectTasks[1]?.id || first;
+        setFromTaskId(function (current) {
+          return projectTasks.some(function (task) { return task.id === current; }) ? current : first;
+        });
+        setToTaskId(function (current) {
+          return projectTasks.some(function (task) { return task.id === current; }) ? current : second;
+        });
+        setError(null);
+      }, [selectedProjectId, projectTasks.length]);
+
+      const timelineTasks = projectTasks.slice().sort(function (left, right) {
+        const leftTime = left.dueAt ?? left.createdAt ?? left.completedAt ?? 0;
+        const rightTime = right.dueAt ?? right.createdAt ?? right.completedAt ?? 0;
+        if (leftTime !== rightTime) return leftTime - rightTime;
+        return (left.createdAt ?? 0) - (right.createdAt ?? 0) || String(left.title).localeCompare(String(right.title));
+      });
+
+      async function addRelation() {
+        if (busy || !fromTaskId || !toTaskId) return;
+        if (fromTaskId === toTaskId) {
+          setError(new Error(t('relationSelf')));
+          return;
+        }
+        setBusy(true);
+        setError(null);
+        try {
+          await props.onAddRelation({ fromTaskId, toTaskId, type: relationType });
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function removeRelation(relationId) {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+          await props.onRemoveRelation(relationId);
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      if (!project) {
+        return h('div', { className: 'tb-project-empty' }, t('projectNoTasks'));
+      }
+
+      const counts = project.taskCounts || {
+        total: projectTasks.length,
+        planned: 0,
+        active: 0,
+        review: 0,
+        done: 0,
+        cancelled: 0,
+      };
+      const relationTypes = ['depends_on', 'parent_of', 'relates_to'];
+
+      return h('div', { className: 'tb-project-layout' },
+        h('aside', { className: 'tb-project-list' },
+          h('div', { className: 'tb-project-list-title' }, t('projectListTitle')),
+          projects.map(function (item) {
+            const total = item.taskCounts?.total ?? 0;
+            return h('button', {
+              type: 'button',
+              key: item.id,
+              className: 'tb-project-item' + (item.id === selectedProjectId ? ' tb-project-item-active' : ''),
+              onClick: function () { props.onSelectProject(item.id); },
+            },
+              h('span', { className: 'tb-project-item-name', title: item.name }, item.name),
+              h('span', { className: 'tb-project-item-count' }, String(total))
+            );
+          })
+        ),
+        h('section', { className: 'tb-project-main' },
+          h('header', { className: 'tb-project-header' },
+            h('div', { className: 'tb-project-header-top' },
+              h('div', { className: 'tb-project-title-wrap' },
+                h('h2', { className: 'tb-project-title' }, project.name),
+                h('span', { className: 'tb-project-total' }, (counts.total ?? projectTasks.length) === 1
+                  ? t('projectTaskCountOne')
+                  : t('projectTaskCount', { n: counts.total ?? projectTasks.length }))
+              ),
+              h('div', { className: 'tb-project-stats' },
+                ['planned', 'active', 'review', 'done'].map(function (lifecycle) {
+                  return h('span', { className: 'tb-project-stat', key: lifecycle },
+                    h('span', null, lifecycleLabel(t, lifecycle)),
+                    h('strong', null, String(counts[lifecycle] ?? 0))
+                  );
+                })
+              )
+            ),
+            project.objective ? h('p', { className: 'tb-project-objective' }, project.objective) : null,
+            project.background ? h('p', { className: 'tb-project-background' }, project.background) : null,
+            h('div', { className: 'tb-project-meta' },
+              h('span', { className: 'tb-chip' }, `${t('memoryPolicyLabel')} · ${memoryPolicyLabel(t, project.memoryPolicy)}`)
+            )
+          ),
+          h('section', { className: 'tb-project-section' },
+            h('div', { className: 'tb-project-section-head' },
+              h('h3', { className: 'tb-project-section-title' }, t('projectTimeline')),
+              h('span', { className: 'tb-project-section-hint' }, t('projectTimelineHint'))
+            ),
+            timelineTasks.length === 0
+              ? h('div', { className: 'tb-note' }, t('projectNoTasks'))
+              : h('div', { className: 'tb-timeline' }, timelineTasks.map(function (task) {
+                const timelineDate = task.dueAt ?? task.createdAt ?? task.completedAt ?? 0;
+                const automation = automationByTask.get(task.id);
+                return h('div', { className: 'tb-timeline-item', key: task.id },
+                  h('div', { className: 'tb-timeline-date' }, timelineDate ? formatDateValue(timelineDate) : t('timelineNoDate')),
+                  h('span', { className: 'tb-timeline-dot', 'aria-hidden': 'true' }),
+                  h('div', { className: 'tb-timeline-body' },
+                    h('div', { className: 'tb-timeline-head' },
+                      h('span', { className: 'tb-timeline-title', title: task.title }, task.title),
+                      h('span', { className: 'tb-chip' }, lifecycleLabel(t, task.lifecycle)),
+                      automation ? h('span', { className: 'tb-chip tb-chip-auto', title: automation.title }, t('automationBadge')) : null
+                    ),
+                    task.goal ? h('p', { className: 'tb-timeline-goal' }, task.goal) : null,
+                    h('div', { className: 'tb-timeline-meta' },
+                      task.createdAt ? h('span', null, t('timelineCreated', { date: formatDateValue(task.createdAt) })) : null,
+                      task.dueAt ? h('span', null, t('timelineDue', { date: formatDateValue(task.dueAt) })) : null,
+                      task.completedAt ? h('span', null, t('timelineCompleted', { date: formatDateValue(task.completedAt) })) : null,
+                      task.primarySessionCount > 0 ? h('span', null, sessionCountLabel(t, task.primarySessionCount)) : null
+                    )
+                  )
+                );
+              }))
+          ),
+          h('section', { className: 'tb-project-section' },
+            h('div', { className: 'tb-project-section-head' },
+              h('h3', { className: 'tb-project-section-title' }, t('projectRelations')),
+              h('span', { className: 'tb-project-section-hint' }, String(projectRelations.length))
+            ),
+            projectRelations.length === 0
+              ? h('div', { className: 'tb-note' }, t('projectNoRelations'))
+              : h('div', { className: 'tb-relation-list' }, projectRelations.map(function (relation) {
+                const from = taskById.get(relation.fromTaskId);
+                const to = taskById.get(relation.toTaskId);
+                return h('div', { className: 'tb-relation-row', key: relation.id },
+                  h('span', { className: 'tb-chip' }, relationTypeLabel(t, relation.type)),
+                  h('span', { className: 'tb-relation-task', title: from?.title || relation.fromTaskId }, from?.title || relation.fromTaskId),
+                  h('span', { className: 'tb-relation-arrow', 'aria-hidden': 'true' }, relation.type === 'relates_to' ? '↔' : '→'),
+                  h('span', { className: 'tb-relation-task', title: to?.title || relation.toTaskId }, to?.title || relation.toTaskId),
+                  h('button', {
+                    type: 'button',
+                    className: 'tb-btn',
+                    disabled: busy,
+                    onClick: function () { void removeRelation(relation.id); },
+                  }, t('relationRemove'))
+                );
+              })),
+            projectTasks.length >= 2
+              ? h('div', { className: 'tb-relation-form' },
+                h('div', { className: 'tb-field' },
+                  h('span', { className: 'tb-label' }, t('relationFrom')),
+                  h('select', {
+                    className: 'tb-select',
+                    value: fromTaskId,
+                    onChange: function (event) { setFromTaskId(event.target.value); },
+                  }, projectTasks.map(function (task) {
+                    return h('option', { value: task.id, key: task.id }, task.title);
+                  }))
+                ),
+                h('div', { className: 'tb-field' },
+                  h('span', { className: 'tb-label' }, t('relationType')),
+                  h('select', {
+                    className: 'tb-select',
+                    value: relationType,
+                    onChange: function (event) { setRelationType(event.target.value); },
+                  }, relationTypes.map(function (type) {
+                    return h('option', { value: type, key: type }, relationTypeLabel(t, type));
+                  }))
+                ),
+                h('div', { className: 'tb-field' },
+                  h('span', { className: 'tb-label' }, t('relationTo')),
+                  h('select', {
+                    className: 'tb-select',
+                    value: toTaskId,
+                    onChange: function (event) { setToTaskId(event.target.value); },
+                  }, projectTasks.map(function (task) {
+                    return h('option', { value: task.id, key: task.id }, task.title);
+                  }))
+                ),
+                h('button', {
+                  type: 'button',
+                  className: 'tb-btn tb-btn-primary',
+                  disabled: busy || !fromTaskId || !toTaskId,
+                  onClick: function () { void addRelation(); },
+                }, t('relationAdd'))
+              )
+              : h('div', { className: 'tb-note' }, t('relationNeedTwoTasks'))
+          ),
+          h('section', { className: 'tb-project-section' },
+            h('div', { className: 'tb-project-section-head' },
+              h('h3', { className: 'tb-project-section-title' }, t('projectAutomations')),
+              h('span', { className: 'tb-project-section-hint' }, String(projectAutomations.length))
+            ),
+            projectAutomations.length === 0
+              ? h('div', { className: 'tb-note' }, t('projectNoAutomations'))
+              : h('div', { className: 'tb-automation-list' }, projectAutomations.map(function (automation) {
+                const linkedTask = taskById.get(automation.taskId) || null;
+                return h('div', { className: 'tb-automation-item', key: automation.scheduleId },
+                  h('div', { className: 'tb-automation-head' },
+                    h('span', { className: 'tb-automation-title', title: automation.title }, automation.title),
+                    h('span', { className: 'tb-chip' }, automationStatusLabel(t, automation.status)),
+                    h('span', { className: 'tb-chip' }, automationTargetLabel(t, automation.targetKind))
+                  ),
+                  h('div', { className: 'tb-automation-meta' },
+                    automation.rule ? h('span', { className: 'tb-automation-rule', title: automation.rule }, automation.rule) : null,
+                    automation.scheduledAt ? h('span', null, t('automationNextRun', { date: formatDateTimeValue(automation.scheduledAt) })) : null,
+                    automation.lastDeliveryAt ? h('span', null, t('automationLastRun', { date: formatDateTimeValue(automation.lastDeliveryAt) })) : null
+                  ),
+                  h('div', { className: 'tb-automation-meta' },
+                    h('span', null, `${t('automationLinkedTask')}: ${linkedTask?.title || automation.taskTitle || automation.taskId}`),
+                    h('span', null, automation.sessionCount > 0
+                      ? (automation.sessionCount === 1
+                        ? t('automationSessionOne')
+                        : t('automationSessions', { n: automation.sessionCount }))
+                      : t('automationNoSession'))
+                  ),
+                  automation.lastSessionId
+                    ? h('div', { className: 'tb-automation-actions' },
+                      h('button', {
+                        type: 'button',
+                        className: 'tb-btn',
+                        onClick: function () { props.onOpenSession(automation.lastSessionId); },
+                      }, t('automationOpenLast'))
+                    )
+                    : null
+                );
+              }))
+          ),
+          error ? h('div', { className: 'tb-error' }, String(error.message || error)) : null
+        )
+      );
+    }
+
     function TaskBoardIcon() {
       return h('svg', {
         viewBox: '0 0 16 16',
@@ -1580,6 +2064,14 @@ window.__ModuleLoader__.load({
       const [loading, setLoading] = React.useState(true);
       const [error, setError] = React.useState(null);
       const [projectFilter, setProjectFilter] = React.useState('all');
+      const [viewMode, setViewMode] = React.useState(function () {
+        try {
+          return window.localStorage.getItem('dsh-task-core.view.v1') === 'projects' ? 'projects' : 'board';
+        } catch {
+          return 'board';
+        }
+      });
+      const [selectedProjectId, setSelectedProjectId] = React.useState(null);
       const [dialog, setDialog] = React.useState(null);
       const [notice, setNotice] = React.useState(null);
       const noticeTimer = React.useRef(null);
@@ -1604,6 +2096,24 @@ window.__ModuleLoader__.load({
           if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
         };
       }, [load]);
+
+      React.useEffect(function () {
+        try {
+          window.localStorage.setItem('dsh-task-core.view.v1', viewMode);
+        } catch {
+          // View preference is optional.
+        }
+      }, [viewMode]);
+
+      React.useEffect(function () {
+        if (viewMode !== 'projects') return;
+        const projects = snapshot?.projects || [];
+        if (selectedProjectId && projects.some(function (project) { return project.id === selectedProjectId; })) return;
+        const preferred = projectFilter !== 'all' && projects.some(function (project) { return project.id === projectFilter; })
+          ? projectFilter
+          : projects.find(function (project) { return project.id !== 'inbox'; })?.id || projects[0]?.id || 'inbox';
+        setSelectedProjectId(preferred);
+      }, [viewMode, projectFilter, snapshot?.projects, selectedProjectId]);
 
       function showNotice(text) {
         setNotice(text);
@@ -1649,10 +2159,21 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function addRelation(payload) {
+        await coreCall('addTaskRelation', payload);
+        await load(false);
+      }
+
+      async function removeRelation(relationId) {
+        await coreCall('removeTaskRelation', { relationId });
+        await load(false);
+      }
+
       function openNewTask() {
         const projects = snapshot?.projects || [];
-        const defaultProjectId = projectFilter !== 'all'
-          ? projectFilter
+        const scopedProjectId = viewMode === 'projects' ? selectedProjectId : projectFilter;
+        const defaultProjectId = scopedProjectId && scopedProjectId !== 'all'
+          ? scopedProjectId
           : projects.find(function (project) { return project.id !== 'inbox'; })?.id
             || projects[0]?.id
             || 'inbox';
@@ -1671,6 +2192,17 @@ window.__ModuleLoader__.load({
 
       const projects = snapshot?.projects || [];
       const tasks = snapshot?.tasks || [];
+      const relations = snapshot?.relations || [];
+      const automations = snapshot?.automations || [];
+      const automationByTask = new Map();
+      for (const automation of automations) {
+        if (!automationByTask.has(automation.taskId)) automationByTask.set(automation.taskId, automation);
+      }
+      const projectViewId = selectedProjectId
+        || (projectFilter !== 'all' && projects.some(function (project) { return project.id === projectFilter; }) ? projectFilter : null)
+        || projects.find(function (project) { return project.id !== 'inbox'; })?.id
+        || projects[0]?.id
+        || 'inbox';
       const visibleTasks = projectFilter === 'all'
         ? tasks
         : tasks.filter(function (task) { return task.projectId === projectFilter; });
@@ -1728,16 +2260,32 @@ window.__ModuleLoader__.load({
           )
         ),
         h('div', { className: 'tb-toolbar' },
-          h('select', {
-            className: 'tb-select',
-            value: projectFilter,
-            onChange: function (event) { setProjectFilter(event.target.value); },
-          },
-            h('option', { value: 'all' }, t('allProjects')),
-            projects.map(function (project) {
-              return h('option', { value: project.id, key: project.id }, project.name);
-            })
+          h('div', { className: 'tb-viewtoggle', role: 'group', 'aria-label': t('taskBoard') },
+            h('button', {
+              type: 'button',
+              className: 'tb-viewbtn' + (viewMode === 'board' ? ' tb-viewbtn-active' : ''),
+              'aria-pressed': viewMode === 'board',
+              onClick: function () { setViewMode('board'); },
+            }, t('viewBoard')),
+            h('button', {
+              type: 'button',
+              className: 'tb-viewbtn' + (viewMode === 'projects' ? ' tb-viewbtn-active' : ''),
+              'aria-pressed': viewMode === 'projects',
+              onClick: function () { setViewMode('projects'); },
+            }, t('viewProjects'))
           ),
+          viewMode === 'board'
+            ? h('select', {
+              className: 'tb-select',
+              value: projectFilter,
+              onChange: function (event) { setProjectFilter(event.target.value); },
+            },
+              h('option', { value: 'all' }, t('allProjects')),
+              projects.map(function (project) {
+                return h('option', { value: project.id, key: project.id }, project.name);
+              })
+            )
+            : null,
           snapshot?.bootstrap?.initialImportDone
             ? h('span', { className: 'tb-toolbar-hint' }, t('taskBoardImportedHint', {
               n: tasks.filter(function (task) { return task.source === 'import'; }).length,
@@ -1745,7 +2293,19 @@ window.__ModuleLoader__.load({
             : null
         ),
         error ? h('div', { className: 'tb-banner' }, String(error.message || error)) : null,
-        h('div', { className: 'tb-columns' }, columns.map(function (column) {
+        viewMode === 'projects'
+          ? h(ProjectView, {
+            projects,
+            tasks,
+            relations,
+            automations,
+            selectedProjectId: projectViewId,
+            onSelectProject: setSelectedProjectId,
+            onAddRelation: addRelation,
+            onRemoveRelation: removeRelation,
+            onOpenSession: openSessionById,
+          })
+          : h('div', { className: 'tb-columns' }, columns.map(function (column) {
           return h('section', { className: 'tb-column', key: column.lifecycle },
             h('div', { className: 'tb-column-head' },
               h('h2', { className: 'tb-column-title' }, lifecycleLabel(t, column.lifecycle)),
@@ -1754,6 +2314,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'tb-cards' }, column.tasks.map(function (task) {
               const primary = task.primarySessionId;
               const primaryTitle = task.primarySessionTitle || t('unnamedSession');
+              const automation = automationByTask.get(task.id);
               const needsStart = !primary && (task.lifecycle === 'planned' || task.lifecycle === 'active' || task.lifecycle === 'review');
               return h('article', { className: 'tb-card', key: task.id },
                 h('div', { className: 'tb-card-top' },
@@ -1762,7 +2323,8 @@ window.__ModuleLoader__.load({
                 ),
                 task.goal ? h('p', { className: 'tb-goal' }, task.goal) : null,
                 h('div', { className: 'tb-meta' },
-                  h('span', { className: 'tb-chip', title: task.projectName || '' }, task.projectName || 'Inbox')
+                  h('span', { className: 'tb-chip', title: task.projectName || '' }, task.projectName || 'Inbox'),
+                  automation ? h('span', { className: 'tb-chip tb-chip-auto', title: automation.title }, t('automationBadge')) : null
                 ),
                 h('div', { className: 'tb-session-row' },
                   primary
@@ -1778,7 +2340,7 @@ window.__ModuleLoader__.load({
                     className: 'tb-session-manage',
                     title: t('taskSessions'),
                     onClick: function () { setDialog({ type: 'sessions', taskId: task.id }); },
-                  }, task.sessionCount > 0 ? sessionCountLabel(t, task.sessionCount) : t('linkSessionAction'))
+                  }, task.primarySessionCount > 0 ? sessionCountLabel(t, task.primarySessionCount) : t('linkSessionAction'))
                 ),
                 h('div', { className: 'tb-card-foot' },
                   needsStart
@@ -1815,7 +2377,9 @@ window.__ModuleLoader__.load({
           ? h(MemoryDialog, {
             Portal,
             projects,
-            initialProjectId: projectFilter === 'all' ? 'all' : projectFilter,
+            initialProjectId: viewMode === 'projects'
+              ? projectViewId
+              : (projectFilter === 'all' ? 'all' : projectFilter),
             onClose: function () { setDialog(null); },
             onChanged: async function () { await load(false); },
           })
@@ -1829,6 +2393,7 @@ window.__ModuleLoader__.load({
               setDialog(null);
               await load(false);
               setProjectFilter(project.id);
+              setSelectedProjectId(project.id);
             },
           })
           : null,
@@ -2199,6 +2764,63 @@ window.__ModuleLoader__.load({
       '.tb-memory-meta{font-size:10.5px;color:var(--dsw-alias-label-tertiary);line-height:1.4;min-width:0}',
       '.tb-memory-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}',
       '.tb-memory-item .tb-btn{padding:4px 8px;font-size:11px}',
+      '.tb-session-toggle{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;padding:3px 0;text-align:left;cursor:pointer}',
+      '.tb-session-toggle:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}',
+      '.tb-chip-auto{border-color:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-bg-layer-1)}',
+      '.tb-viewtoggle{display:inline-flex;border:1px solid var(--dsw-alias-border-l2);border-radius:9px;background:var(--dsw-alias-bg-layer-1);padding:2px;gap:2px}',
+      '.tb-viewbtn{border:0;background:transparent;color:var(--dsw-alias-label-secondary);border-radius:7px;padding:5px 10px;font:inherit;font-size:12px;line-height:1.2;cursor:pointer}',
+      '.tb-viewbtn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+      '.tb-viewbtn-active{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-weight:600}',
+      '.tb-project-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}',
+      '.tb-project-list{display:flex;flex-direction:column;gap:5px;max-height:calc(100vh - 190px);overflow:auto;padding-right:2px;position:sticky;top:0}',
+      '.tb-project-list-title{font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-secondary);padding:2px 6px 4px}',
+      '.tb-project-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--dsw-alias-label-primary);padding:8px 9px;font:inherit;font-size:12.5px;cursor:pointer}',
+      '.tb-project-item:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.tb-project-item-active{background:var(--dsw-alias-bg-layer-2);border-color:var(--dsw-alias-border-l2);font-weight:600}',
+      '.tb-project-item-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
+      '.tb-project-item-count{font-size:10.5px;color:var(--dsw-alias-label-tertiary);flex:none}',
+      '.tb-project-empty{color:var(--dsw-alias-label-tertiary);padding:40px 0;text-align:center}',
+      '.tb-project-main{min-width:0;display:flex;flex-direction:column;gap:16px}',
+      '.tb-project-header{background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}',
+      '.tb-project-header-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}',
+      '.tb-project-title-wrap{display:flex;align-items:baseline;gap:8px;min-width:0;flex-wrap:wrap}',
+      '.tb-project-title{font-size:19px;line-height:1.2;margin:0;font-weight:650;letter-spacing:-.01em}',
+      '.tb-project-total{font-size:11.5px;color:var(--dsw-alias-label-tertiary)}',
+      '.tb-project-stats{display:flex;gap:8px;flex-wrap:wrap}',
+      '.tb-project-stat{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.tb-project-stat strong{color:var(--dsw-alias-label-primary);font-weight:650}',
+      '.tb-project-objective,.tb-project-background{margin:0;font-size:12.5px;line-height:1.5;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-word}',
+      '.tb-project-background{font-size:12px}',
+      '.tb-project-meta{display:flex;gap:6px;flex-wrap:wrap}',
+      '.tb-project-section{background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:14px;padding:13px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}',
+      '.tb-project-section-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}',
+      '.tb-project-section-title{font-size:13px;font-weight:650;margin:0}',
+      '.tb-project-section-hint{font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+      '.tb-timeline{display:flex;flex-direction:column;gap:0}',
+      '.tb-timeline-item{display:grid;grid-template-columns:78px 18px minmax(0,1fr);gap:6px;align-items:start;padding:6px 0}',
+      '.tb-timeline-date{font-size:11px;color:var(--dsw-alias-label-tertiary);line-height:1.4;padding-top:1px}',
+      '.tb-timeline-dot{width:9px;height:9px;border-radius:50%;background:var(--dsw-alias-brand-primary);margin:4px auto 0}',
+      '.tb-timeline-body{min-width:0;display:flex;flex-direction:column;gap:4px}',
+      '.tb-timeline-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}',
+      '.tb-timeline-title{font-size:12.5px;font-weight:650;line-height:1.35;min-width:0;word-break:break-word}',
+      '.tb-timeline-goal{font-size:12px;line-height:1.45;color:var(--dsw-alias-label-secondary);margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}',
+      '.tb-timeline-meta{display:flex;gap:8px;flex-wrap:wrap;font-size:10.5px;color:var(--dsw-alias-label-tertiary);line-height:1.4}',
+      '.tb-relation-list{display:flex;flex-direction:column;gap:6px}',
+      '.tb-relation-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:9px;background:var(--dsw-alias-bg-layer-1)}',
+      '.tb-relation-task{font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px}',
+      '.tb-relation-arrow{color:var(--dsw-alias-label-tertiary)}',
+      '.tb-relation-row .tb-btn{margin-left:auto}',
+      '.tb-relation-form{display:grid;grid-template-columns:minmax(0,1fr) 140px minmax(0,1fr) auto;gap:8px;align-items:end}',
+      '.tb-relation-form .tb-btn{height:32px}',
+      '.tb-automation-list{display:flex;flex-direction:column;gap:8px}',
+      '.tb-automation-item{display:flex;flex-direction:column;gap:5px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:9px 10px}',
+      '.tb-automation-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
+      '.tb-automation-title{font-size:12.5px;font-weight:650;line-height:1.35}',
+      '.tb-automation-meta{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-label-tertiary);line-height:1.4}',
+      '.tb-automation-rule{font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre-wrap;word-break:break-word}',
+      '.tb-automation-actions{display:flex;gap:6px;flex-wrap:wrap}',
+      '.tb-automation-actions .tb-btn{padding:4px 8px;font-size:11px}',
+      '@media (max-width:960px){.tb-project-layout{grid-template-columns:1fr}.tb-project-list{flex-direction:row;flex-wrap:wrap;max-height:none;position:static}.tb-project-item{width:auto}.tb-relation-form{grid-template-columns:1fr 1fr}.tb-relation-form .tb-btn{grid-column:1/-1}}',
       '@media (max-width:1100px){.tb-columns{grid-template-columns:repeat(4,minmax(220px,1fr))}}',
       '@media (max-width:820px){.tb-root{padding:calc(20px + var(--dsh-frame-top-clearance,0px)) 16px 80px}.tb-head{gap:10px}',
       '.tb-head-actions{justify-content:flex-end}.tb-toolbar .tb-select{min-width:150px}}',
