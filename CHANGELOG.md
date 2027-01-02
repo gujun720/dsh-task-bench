@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0
+
+- Add **memory curation** to the Memory dialog: free-text search, kind filter, scope filter, show-archived, pin/unpin, editable importance (0-5), inline content editing (kind, title, body, rationale, alternatives), and archive/restore.
+- Add `updateMemoryItem` and `restoreMemoryItem`; edits and restores record memory events and refresh related session briefs.
+- Extend `memorySnapshot` with `includeTaskScope` and `includeArchived`, and show both project and task memory plus archived items for the selected project.
+- Add **Brief preview**: `buildTaskBrief` and `buildProjectBrief` now return selection metadata (rank, limits, totals, pinned/importance), and the Memory dialog can preview the project brief or any task in the project. Memory rows show whether they enter the Brief and their rank.
+- Document the new memory APIs, Brief selection shape, and importance semantics.
+- Add tests for snapshot filters, memory edit/pin/importance/content, archive/restore, and Brief selection totals/ranks/limits.
+
 ## 0.11.0
 
 - Change the default **project memory policy** to `auto` (auto-accept) in `DEFAULT_PROJECT_SETTINGS`, the new-project form, and memory dialog fallbacks. Existing projects can still switch to `hybrid` or `manual`.

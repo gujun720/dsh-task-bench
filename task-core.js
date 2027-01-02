@@ -2340,21 +2340,115 @@ export class TaskCore {
     return { item: this.memoryItemView(this.getMemoryItemRow(memoryId)) };
   }
 
+  async updateMemoryItem(payload = {}) {
+    const memoryId = typeof payload.memoryId === 'string' ? payload.memoryId : '';
+    if (!memoryId) throw new TaskCoreError('invalid_request', 'memoryId is required');
+    const item = this.getMemoryItemRow(memoryId);
+    if (!item) throw new TaskCoreError('memory_not_found', 'Memory item was not found');
+
+    const next = {
+      kind: payload.kind !== undefined ? clampText(payload.kind, 40) : item.kind,
+      topic: payload.topic !== undefined ? clampText(payload.topic, 80) : item.topic,
+      title: payload.title !== undefined ? clampText(payload.title, 200) : item.title,
+      body: payload.body !== undefined ? clampText(payload.body, 4000) : item.body,
+      rationale: payload.rationale !== undefined ? clampText(payload.rationale, 4000) : item.rationale,
+      alternatives: payload.alternatives !== undefined ? clampText(payload.alternatives, 4000) : item.alternatives,
+      pinned: payload.pinned !== undefined ? (payload.pinned ? 1 : 0) : item.pinned,
+      importance: payload.importance !== undefined ? Number(payload.importance) : item.importance,
+    };
+    if (!MEMORY_KINDS.has(next.kind)) throw new TaskCoreError('invalid_request', 'Unknown memory kind');
+    if (!next.title) throw new TaskCoreError('invalid_request', 'Memory title is required');
+    if (!next.body) throw new TaskCoreError('invalid_request', 'Memory body is required');
+    if (!Number.isInteger(next.importance) || next.importance < 0 || next.importance > 5) {
+      throw new TaskCoreError('invalid_request', 'importance must be an integer from 0 to 5');
+    }
+    if (payload.kind !== undefined && payload.kind !== item.kind && payload.importance === undefined) {
+      next.importance = memoryImportance(next.kind);
+    }
+    const changed = [];
+    for (const field of ['kind', 'topic', 'title', 'body', 'rationale', 'alternatives', 'pinned', 'importance']) {
+      if (next[field] !== item[field]) changed.push(field);
+    }
+    if (changed.length === 0) return { item: this.memoryItemView(item) };
+
+    const now = nowMs();
+    this.tx(() => {
+      this.db.prepare(`
+        UPDATE memory_items
+        SET kind = ?, topic = ?, title = ?, body = ?, rationale = ?, alternatives = ?,
+            pinned = ?, importance = ?, updated_at = ?
+        WHERE id = ?
+      `).run(
+        next.kind,
+        next.topic,
+        next.title,
+        next.body,
+        next.rationale,
+        next.alternatives,
+        next.pinned,
+        next.importance,
+        now,
+        memoryId,
+      );
+      this.recordMemoryEvent({
+        memoryId,
+        projectId: item.project_id,
+        taskId: item.task_id,
+        type: 'updated',
+        actor: 'user',
+        payload: { fields: changed },
+        now,
+      });
+    });
+    this.notifyMemoryChanged({ projectId: item.project_id, taskId: item.task_id });
+    return { item: this.memoryItemView(this.getMemoryItemRow(memoryId)) };
+  }
+
+  async restoreMemoryItem(payload = {}) {
+    const memoryId = typeof payload.memoryId === 'string' ? payload.memoryId : '';
+    if (!memoryId) throw new TaskCoreError('invalid_request', 'memoryId is required');
+    const item = this.getMemoryItemRow(memoryId);
+    if (!item) throw new TaskCoreError('memory_not_found', 'Memory item was not found');
+    if (item.status === 'active') return { item: this.memoryItemView(item) };
+    if (item.status !== 'archived') {
+      throw new TaskCoreError('invalid_transition', `Cannot restore a ${item.status} memory item`);
+    }
+    const now = nowMs();
+    this.tx(() => {
+      this.db.prepare("UPDATE memory_items SET status = 'active', updated_at = ? WHERE id = ?")
+        .run(now, memoryId);
+      this.recordMemoryEvent({
+        memoryId,
+        projectId: item.project_id,
+        taskId: item.task_id,
+        type: 'restored',
+        actor: 'user',
+        payload: { title: item.title },
+        now,
+      });
+    });
+    this.notifyMemoryChanged({ projectId: item.project_id, taskId: item.task_id });
+    return { item: this.memoryItemView(this.getMemoryItemRow(memoryId)) };
+  }
+
   async memorySnapshot(payload = {}) {
     let projectId = typeof payload.projectId === 'string' && payload.projectId.trim() !== '' ? payload.projectId.trim() : null;
     const taskId = typeof payload.taskId === 'string' && payload.taskId.trim() !== '' ? payload.taskId.trim() : null;
+    const includeTaskScope = payload.includeTaskScope === true;
+    const includeArchived = payload.includeArchived === true;
     if (taskId) {
       const task = this.getTaskRow(taskId);
       if (!task) throw new TaskCoreError('task_not_found', 'Task was not found');
       projectId = task.project_id;
     }
-    const itemWhere = ["m.status = 'active'"];
+    const itemWhere = [includeArchived ? "m.status IN ('active', 'archived')" : "m.status = 'active'"];
     const itemParams = [];
     if (taskId) {
       itemWhere.push("m.project_id = ?", "(m.scope = 'project' OR m.task_id = ?)");
       itemParams.push(projectId, taskId);
     } else if (projectId) {
-      itemWhere.push('m.project_id = ?', "m.scope = 'project'");
+      itemWhere.push('m.project_id = ?');
+      if (!includeTaskScope) itemWhere.push("m.scope = 'project'");
       itemParams.push(projectId);
     }
     const itemRows = this.db.prepare(`
@@ -2371,7 +2465,8 @@ export class TaskCore {
       candidateWhere.push("c.project_id = ?", "(c.scope = 'project' OR c.task_id = ?)");
       candidateParams.push(projectId, taskId);
     } else if (projectId) {
-      candidateWhere.push('c.project_id = ?', "c.scope = 'project'");
+      candidateWhere.push('c.project_id = ?');
+      if (!includeTaskScope) candidateWhere.push("c.scope = 'project'");
       candidateParams.push(projectId);
     }
     const candidateRows = this.db.prepare(`
@@ -2440,6 +2535,10 @@ export class TaskCore {
       ORDER BY pinned DESC, importance DESC, updated_at DESC
       LIMIT 10
     `).all(projectId);
+    const projectTotal = this.db.prepare(`
+      SELECT COUNT(*) AS n FROM memory_items
+      WHERE project_id = ? AND scope = 'project' AND status = 'active'
+    `).get(projectId).n;
     const clip = (value, max) => clampText(String(value ?? '').replace(/\s+/g, ' '), max);
     const lines = [
       '[Task Core memory]',
@@ -2472,6 +2571,21 @@ export class TaskCore {
         project: projectItems.length,
         task: 0,
       },
+      selection: {
+        project: projectItems.map((item, index) => ({
+          id: item.id,
+          scope: 'project',
+          rank: index + 1,
+          kind: item.kind,
+          title: item.title,
+          pinned: item.pinned === 1,
+          importance: item.importance ?? 0,
+          updatedAt: item.updated_at,
+        })),
+        task: [],
+        limits: { project: 10, task: 0 },
+        totals: { project: projectTotal, task: 0 },
+      },
     };
   }
 
@@ -2493,6 +2607,14 @@ export class TaskCore {
       ORDER BY pinned DESC, importance DESC, updated_at DESC
       LIMIT 6
     `).all(task.id);
+    const projectTotal = this.db.prepare(`
+      SELECT COUNT(*) AS n FROM memory_items
+      WHERE project_id = ? AND scope = 'project' AND status = 'active'
+    `).get(task.project_id).n;
+    const taskTotal = this.db.prepare(`
+      SELECT COUNT(*) AS n FROM memory_items
+      WHERE task_id = ? AND scope = 'task' AND status = 'active'
+    `).get(task.id).n;
     const relationRows = this.db.prepare(`
       SELECT r.type, r.from_task_id, r.to_task_id, ft.title AS from_title, tt.title AS to_title
       FROM task_relations r
@@ -2559,6 +2681,30 @@ export class TaskCore {
       counts: {
         project: projectItems.length,
         task: taskItems.length,
+      },
+      selection: {
+        project: projectItems.map((item, index) => ({
+          id: item.id,
+          scope: 'project',
+          rank: index + 1,
+          kind: item.kind,
+          title: item.title,
+          pinned: item.pinned === 1,
+          importance: item.importance ?? 0,
+          updatedAt: item.updated_at,
+        })),
+        task: taskItems.map((item, index) => ({
+          id: item.id,
+          scope: 'task',
+          rank: index + 1,
+          kind: item.kind,
+          title: item.title,
+          pinned: item.pinned === 1,
+          importance: item.importance ?? 0,
+          updatedAt: item.updated_at,
+        })),
+        limits: { project: 10, task: 6 },
+        totals: { project: projectTotal, task: taskTotal },
       },
     };
   }

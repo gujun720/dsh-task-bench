@@ -106,6 +106,14 @@ async function dispatch(core, memory, automations, method, payload) {
       return await core.rejectMemoryCandidate(payload);
     case 'archiveMemoryItem':
       return await core.archiveMemoryItem(payload);
+    case 'updateMemoryItem':
+      return await core.updateMemoryItem(payload);
+    case 'restoreMemoryItem':
+      return await core.restoreMemoryItem(payload);
+    case 'buildTaskBrief':
+      return await core.buildTaskBrief(payload);
+    case 'buildProjectBrief':
+      return await core.buildProjectBrief(payload);
     case 'listMemoryJobs':
       return core.listMemoryJobs(payload);
     case 'setProjectMemoryPolicy':

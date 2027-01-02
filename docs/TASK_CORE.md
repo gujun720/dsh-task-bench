@@ -178,9 +178,20 @@ Project memory follows `settings_json.memoryPolicy`:
 | `manual` | Project candidates from extraction and agent tools stay pending; candidates with authority `user`/`system` still auto-promote. |
 
 The Projects & tasks **Memory** dialog shows pending candidates and active items, offers
-Approve/Dismiss on candidates and Archive on active items, and sets the policy for the
-selected project. There is no FTS or vector index yet; search and dedupe use normalized
-text and SQL matching.
+Approve/Dismiss on candidates, pin/unpin, importance adjustment, content editing, and
+Archive/Restore on items, and sets the policy for the selected project. It requests
+`memorySnapshot` with `includeTaskScope` for the selected project and `includeArchived` when
+Show archived is enabled. `updateMemoryItem` edits kind, title, body, rationale,
+alternatives, topic, pinned, and importance (0-5), records a `updated` memory event, and
+refreshes related briefs; changing kind without an explicit importance re-derives the
+kind's default importance. `restoreMemoryItem` moves an archived item back to active and
+records a `restored` event.
+
+Importance defaults from kind (`decision`/`constraint` 3, `convention`/`fact`/
+`failed_approach` 2, others 1) and can be manually raised or lowered. Pinned items sort
+first, then importance, then update time. There is no FTS or vector index yet; search and
+dedupe use normalized text and SQL matching. Merging/splitting duplicate items is manual
+through editing and archive/restore; there is no automatic merge.
 
 ## Extraction pipeline
 
@@ -225,6 +236,10 @@ items and up to 6 active task memory items, plus guidance to use `task_memory` a
 `task_update`.
 `buildProjectBrief` provides a project-only variant for unlinked sessions with project
 objective, background, or memory. Long fields are clipped and the output is bounded.
+Both builders return `selection`: selected items with id/scope/rank/kind/title/pinned/
+importance, the limits (10 project, 6 task), and active totals. The Memory dialog uses this
+metadata to preview a project or task Brief and to mark each memory as entering or not
+entering the Brief. The preview uses the same ordering and limits as injection.
 
 The service injects a brief when:
 
@@ -282,7 +297,7 @@ Each method accepts a JSON object and returns `{ ok: true, value }` or
 | `addTaskRelation` | `{ fromTaskId, toTaskId, type }` | Created relation |
 | `removeTaskRelation` | `{ relationId }` | Removed relation |
 | `syncAutomations` | `{}` | Automation sync result |
-| `memorySnapshot` | `{ projectId?, taskId? }` | Active items, pending candidates, counts, extractor status |
+| `memorySnapshot` | `{ projectId?, taskId?, includeTaskScope?, includeArchived? }` | Active (or active+archived) items, pending candidates, counts, extractor status |
 | `searchMemory` | `{ query, projectId?, taskId?, limit? }` | Active memory matches |
 | `listMemoryJobs` | `{ projectId?, sessionId?, limit? }` | Durable extraction jobs and status counts |
 | `setProjectMemoryPolicy` | `{ projectId, memoryPolicy }` | Project with `memoryPolicy` |
@@ -291,6 +306,10 @@ Each method accepts a JSON object and returns `{ ok: true, value }` or
 | `promotePendingMemoryCandidates` | `{ projectId? }` | Promoted candidates, created item IDs, and affected projects/tasks |
 | `rejectMemoryCandidate` | `{ candidateId }` | Rejected candidate |
 | `archiveMemoryItem` | `{ memoryId }` | Archived item |
+| `updateMemoryItem` | `{ memoryId, pinned?, importance?, kind?, title?, body?, rationale?, alternatives?, topic? }` | Updated item |
+| `restoreMemoryItem` | `{ memoryId }` | Restored active item |
+| `buildTaskBrief` | `{ taskId }` | Brief text, revision, counts, and selection (ranks, limits, totals) |
+| `buildProjectBrief` | `{ projectId }` | Brief text, revision, counts, and selection (ranks, limits, totals) |
 | `memoryStatus` | `{ projectId? }` | Extractor job status and global memory counts |
 
 `requestExtraction` is also reachable through the aliases `extractMemory`,
@@ -340,15 +359,15 @@ presentation-only and does not stop sessions or DSH schedules.
 
 ## Phase boundary
 
-Phase 3.4 owns the project/task/session ledger, task and project memory, extraction queue,
+Phase 3.5 owns the project/task/session ledger, task and project memory, extraction queue,
 brief injection, review UI, agent tools, the project view, task relations, due dates,
 subagent grouping, automation mapping, project editing/status/archive/delete, task-detail
-review actions, and the auto-adopt default with bulk pending promotion. It does **not** yet
-include:
+review actions, the auto-adopt default with bulk pending promotion, and memory curation
+with Brief preview. It does **not** yet include:
 
 - FTS/vector memory search;
 - a richer project curator beyond exact-title dedupe and explicit `supersedesId`;
-- memory editing, pinning, or restoring archived/superseded items from the UI;
+- restoring superseded memory items from the UI, or automatic merge/split of duplicate memory;
 - task-level cancelled and archived views;
 - a visual task-relation graph or cross-project relations;
 - editing DSH schedules from Projects & tasks (schedules are created and edited in DSH);

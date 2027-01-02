@@ -10,7 +10,7 @@ task-core.js          Task Core store, metadata import, session links, and memor
 memory-service.js     Extraction job queue, model calls, brief injection
 automation-service.js DSH schedule → Task Core task/project mapping
 agent-tools.js        Agent-facing task_update and task_memory tools
-client.js             Browser module: Execution Center + Projects & tasks + Memory dialog
+client.js             Browser module: Execution Center + Projects & tasks + Memory dialog (curation and Brief preview)
 locale/*.json         Plugin Manager title/description/detail metadata
 icon.svg              Plugin icon
 ```
@@ -132,7 +132,8 @@ The Host registers authenticated `POST` routes at `/task-core/<method>` and
 `/app/task-core/<method>`. The browser calls `snapshot`, `sessionInfo`, `createProject`,
 `updateProject`, `deleteProject`, `createTask`, `updateTask`, `taskAction`, `startTask`, `createTaskFromSession`,
 `linkSession`, `unlinkSession`, `addTaskRelation`, `removeTaskRelation`, `syncAutomations`,
-the memory review methods, and `requestExtraction`.
+`memorySnapshot`, `updateMemoryItem`, `restoreMemoryItem`, the memory review methods,
+`buildTaskBrief`, `buildProjectBrief`, and `requestExtraction`.
 `startTask` uses `sessionController.create()` and links the resulting session before the
 client opens it.
 
@@ -150,6 +151,13 @@ client-side unless `Show archived` is enabled, and archiving does not stop sessi
 schedules. `deleteProject` moves the project's tasks and sessions to Inbox, migrates
 task-scoped memory/events/jobs/briefs, deletes project-scoped memory, task relations,
 workspace mappings, and settings, then removes the project row.
+
+The Memory dialog loads `memorySnapshot` with `includeTaskScope` and `includeArchived`,
+edits items through `updateMemoryItem` (pin, importance, kind, title, body, rationale,
+alternatives), restores archived items through `restoreMemoryItem`, and previews a project
+or task Brief through `buildTaskBrief` / `buildProjectBrief`. Those builders return
+`selection` metadata: selected item IDs, scope, rank, pinned/importance, limits (10 project /
+6 task), and active totals. The preview and the injected Brief use the same ordering.
 
 ## Automation service
 

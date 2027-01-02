@@ -72,6 +72,11 @@ window.__ModuleLoader__.load({
       }
     }
 
+    const MEMORY_KIND_VALUES = [
+      'decision', 'constraint', 'convention', 'fact',
+      'failed_approach', 'open_question', 'artifact', 'summary',
+    ];
+
     function relationTypeLabel(t, type) {
       switch (type) {
         case 'depends_on': return t('relationDependsOn');
@@ -347,6 +352,37 @@ window.__ModuleLoader__.load({
       memoryArchive: '归档',
       memoryNoPending: '没有待确认的记忆',
       memoryNoActive: '还没有已沉淀的记忆',
+      memorySearchPlaceholder: '搜索记忆',
+      memoryFilterKind: '类型',
+      memoryFilterScope: '范围',
+      memoryFilterAll: '全部',
+      memoryShowArchived: '显示已归档',
+      memoryArchivedSection: '已归档',
+      memoryNoArchived: '没有已归档的记忆',
+      memoryRestore: '恢复',
+      memoryPinned: '已置顶',
+      memoryPin: '置顶',
+      memoryUnpin: '取消置顶',
+      memoryImportance: '重要度',
+      memoryImportanceHint: '重要度 0-5，越大越优先进入 Brief。',
+      memoryEdit: '编辑',
+      memoryEditTitle: '编辑记忆',
+      memoryEditRequired: '记忆标题和内容不能为空',
+      memoryFieldTitle: '标题',
+      memoryFieldBody: '内容',
+      memoryFieldRationale: '原因',
+      memoryFieldAlternatives: '备选方案',
+      memoryBriefPreview: 'Brief 预览',
+      memoryBriefTarget: '预览目标',
+      memoryBriefProject: '项目 Brief（未关联会话）',
+      memoryBriefChooseProject: '选择单个项目后可预览 Brief',
+      memoryBriefRefresh: '刷新预览',
+      memoryBriefSummary: '项目记忆 {projectSelected}/{projectLimit}（共 {projectTotal} 条），任务记忆 {taskSelected}/{taskLimit}（共 {taskTotal} 条）',
+      memoryBriefSummaryProject: '项目记忆 {projectSelected}/{projectLimit}（共 {projectTotal} 条）',
+      memoryBriefText: '查看 Brief 文本',
+      memoryBriefIncluded: '进入 Brief #{n}',
+      memoryBriefExcluded: '未进入 Brief',
+      memoryBriefSortHint: '排序：置顶 > 重要度 > 更新时间',
       memoryScopeProject: '项目',
       memoryScopeTask: '任务',
       memoryKindDecision: '决策',
@@ -595,6 +631,37 @@ window.__ModuleLoader__.load({
       memoryArchive: 'Archive',
       memoryNoPending: 'No memory waiting for review',
       memoryNoActive: 'No active memory yet',
+      memorySearchPlaceholder: 'Search memory',
+      memoryFilterKind: 'Kind',
+      memoryFilterScope: 'Scope',
+      memoryFilterAll: 'All',
+      memoryShowArchived: 'Show archived',
+      memoryArchivedSection: 'Archived',
+      memoryNoArchived: 'No archived memory',
+      memoryRestore: 'Restore',
+      memoryPinned: 'Pinned',
+      memoryPin: 'Pin',
+      memoryUnpin: 'Unpin',
+      memoryImportance: 'Importance',
+      memoryImportanceHint: 'Importance 0-5; higher values win Brief slots first.',
+      memoryEdit: 'Edit',
+      memoryEditTitle: 'Edit memory',
+      memoryEditRequired: 'Memory title and content are required',
+      memoryFieldTitle: 'Title',
+      memoryFieldBody: 'Content',
+      memoryFieldRationale: 'Why',
+      memoryFieldAlternatives: 'Alternatives',
+      memoryBriefPreview: 'Brief preview',
+      memoryBriefTarget: 'Preview target',
+      memoryBriefProject: 'Project brief (unlinked sessions)',
+      memoryBriefChooseProject: 'Select a single project to preview the brief',
+      memoryBriefRefresh: 'Refresh preview',
+      memoryBriefSummary: 'Project memory {projectSelected}/{projectLimit} ({projectTotal} total), task memory {taskSelected}/{taskLimit} ({taskTotal} total)',
+      memoryBriefSummaryProject: 'Project memory {projectSelected}/{projectLimit} ({projectTotal} total)',
+      memoryBriefText: 'View brief text',
+      memoryBriefIncluded: 'In brief #{n}',
+      memoryBriefExcluded: 'Not in brief',
+      memoryBriefSortHint: 'Order: pinned > importance > update time',
       memoryScopeProject: 'Project',
       memoryScopeTask: 'Task',
       memoryKindDecision: 'Decision',
@@ -1738,23 +1805,59 @@ window.__ModuleLoader__.load({
     function MemoryDialog(props) {
       const t = translate;
       const projects = props.projects || [];
+      const allTasks = props.tasks || [];
       const [projectId, setProjectId] = React.useState(props.initialProjectId || 'all');
       const [data, setData] = React.useState(null);
       const [loading, setLoading] = React.useState(true);
       const [error, setError] = React.useState(null);
       const [busy, setBusy] = React.useState(false);
       const [scanNotice, setScanNotice] = React.useState(null);
+      const [query, setQuery] = React.useState('');
+      const [kindFilter, setKindFilter] = React.useState('all');
+      const [scopeFilter, setScopeFilter] = React.useState('all');
+      const [showArchived, setShowArchived] = React.useState(false);
+      const [previewTaskId, setPreviewTaskId] = React.useState('');
+      const [preview, setPreview] = React.useState(null);
+      const [previewError, setPreviewError] = React.useState(null);
+      const [previewLoading, setPreviewLoading] = React.useState(false);
+      const [editingId, setEditingId] = React.useState(null);
+      const [editKind, setEditKind] = React.useState('fact');
+      const [editTitle, setEditTitle] = React.useState('');
+      const [editBody, setEditBody] = React.useState('');
+      const [editRationale, setEditRationale] = React.useState('');
+      const [editAlternatives, setEditAlternatives] = React.useState('');
       const currentProject = projectId === 'all'
         ? null
         : projects.find(function (project) { return project.id === projectId; }) || null;
       const [policy, setPolicy] = React.useState(currentProject?.memoryPolicy || 'auto');
+      const projectTasks = projectId === 'all'
+        ? []
+        : allTasks
+          .filter(function (task) { return task.projectId === projectId; })
+          .slice()
+          .sort(function (left, right) {
+            return (right.updatedAt || 0) - (left.updatedAt || 0) || String(left.title).localeCompare(String(right.title));
+          });
+      const effectivePreviewTaskId = previewTaskId
+        && projectTasks.some(function (task) { return task.id === previewTaskId; })
+        ? previewTaskId
+        : '';
 
       React.useEffect(function () {
         setPolicy(currentProject?.memoryPolicy || 'auto');
       }, [projectId, currentProject?.memoryPolicy]);
 
+      React.useEffect(function () {
+        setEditingId(null);
+        setPreviewTaskId('');
+      }, [projectId]);
+
       const load = React.useCallback(function () {
-        return coreCall('memorySnapshot', { projectId: projectId === 'all' ? undefined : projectId })
+        return coreCall('memorySnapshot', {
+          projectId: projectId === 'all' ? undefined : projectId,
+          includeTaskScope: true,
+          includeArchived: showArchived,
+        })
           .then(function (value) {
             setData(value);
             setError(null);
@@ -1764,7 +1867,30 @@ window.__ModuleLoader__.load({
             setError(err);
             setLoading(false);
           });
-      }, [projectId]);
+      }, [projectId, showArchived]);
+
+      const loadPreview = React.useCallback(function () {
+        if (projectId === 'all') {
+          setPreview(null);
+          setPreviewError(null);
+          setPreviewLoading(false);
+          return Promise.resolve();
+        }
+        setPreviewLoading(true);
+        setPreview(null);
+        setPreviewError(null);
+        const method = effectivePreviewTaskId ? 'buildTaskBrief' : 'buildProjectBrief';
+        const payload = effectivePreviewTaskId ? { taskId: effectivePreviewTaskId } : { projectId };
+        return coreCall(method, payload)
+          .then(function (value) {
+            setPreview(value);
+            setPreviewLoading(false);
+          })
+          .catch(function (err) {
+            setPreviewError(err);
+            setPreviewLoading(false);
+          });
+      }, [projectId, effectivePreviewTaskId]);
 
       React.useEffect(function () {
         setLoading(true);
@@ -1773,16 +1899,41 @@ window.__ModuleLoader__.load({
         return function () { window.clearInterval(timer); };
       }, [load]);
 
+      React.useEffect(function () {
+        void loadPreview();
+      }, [loadPreview]);
+
+      function refreshAll() {
+        return Promise.all([load(), loadPreview()]).then(function () {
+          if (typeof props.onChanged === 'function') return props.onChanged();
+        });
+      }
+
       async function decide(candidateId, action) {
         if (busy) return;
         setBusy(true);
         setError(null);
         try {
           await coreCall(action === 'promote' ? 'promoteMemoryCandidate' : 'rejectMemoryCandidate', { candidateId });
-          await load();
-          if (typeof props.onChanged === 'function') await props.onChanged();
+          await refreshAll();
         } catch (err) {
           setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function updateItem(itemId, payload) {
+        if (busy) return false;
+        setBusy(true);
+        setError(null);
+        try {
+          await coreCall('updateMemoryItem', { memoryId: itemId, ...payload });
+          await refreshAll();
+          return true;
+        } catch (err) {
+          setError(err);
+          return false;
         } finally {
           setBusy(false);
         }
@@ -1794,8 +1945,21 @@ window.__ModuleLoader__.load({
         setError(null);
         try {
           await coreCall('archiveMemoryItem', { memoryId: itemId });
-          await load();
-          if (typeof props.onChanged === 'function') await props.onChanged();
+          await refreshAll();
+        } catch (err) {
+          setError(err);
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function restore(itemId) {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+          await coreCall('restoreMemoryItem', { memoryId: itemId });
+          await refreshAll();
         } catch (err) {
           setError(err);
         } finally {
@@ -1831,8 +1995,7 @@ window.__ModuleLoader__.load({
           const sessions = result?.sessions ?? 0;
           if (sessions === 0) setScanNotice(t('memoryExtractEmpty'));
           else setScanNotice(t('memoryExtractStarted', { total: sessions }));
-          await load();
-          if (typeof props.onChanged === 'function') await props.onChanged();
+          await refreshAll();
         } catch (err) {
           setError(new Error(err.message || t('memoryExtractFailed')));
         } finally {
@@ -1840,7 +2003,86 @@ window.__ModuleLoader__.load({
         }
       }
 
+      function startEdit(item) {
+        setEditingId(item.id);
+        setEditKind(item.kind);
+        setEditTitle(item.title || '');
+        setEditBody(item.body || '');
+        setEditRationale(item.rationale || '');
+        setEditAlternatives(item.alternatives || '');
+        setError(null);
+      }
+
+      function cancelEdit() {
+        setEditingId(null);
+      }
+
+      async function saveEdit(itemId) {
+        if (!editTitle.trim() || !editBody.trim()) {
+          setError(new Error(t('memoryEditRequired')));
+          return;
+        }
+        const ok = await updateItem(itemId, {
+          kind: editKind,
+          title: editTitle.trim(),
+          body: editBody.trim(),
+          rationale: editRationale.trim(),
+          alternatives: editAlternatives.trim(),
+        });
+        if (ok) setEditingId(null);
+      }
+
+      const jobCounts = data?.extractor?.counts || {};
+      const activeJobs = (jobCounts.pending ?? 0) + (jobCounts.running ?? 0);
+      const draining = data?.extractor?.draining === true;
+      const scanning = busy || activeJobs > 0 || draining;
+      const allCandidates = data?.candidates || [];
+      const allItems = data?.items || [];
+      const needle = query.trim().toLowerCase();
+      const activeAll = allItems.filter(function (item) { return item.status === 'active'; });
+      const archivedAll = allItems.filter(function (item) { return item.status === 'archived'; });
+
+      function memoryMatches(item) {
+        if (kindFilter !== 'all' && item.kind !== kindFilter) return false;
+        if (scopeFilter !== 'all' && item.scope !== scopeFilter) return false;
+        if (!needle) return true;
+        return [item.title, item.body, item.topic, item.projectName, item.taskTitle]
+          .filter(Boolean)
+          .join('\n')
+          .toLowerCase()
+          .includes(needle);
+      }
+
+      const candidates = allCandidates.filter(memoryMatches);
+      const activeItems = activeAll.filter(memoryMatches);
+      const archivedItems = archivedAll.filter(memoryMatches);
+      const hasFilters = needle !== '' || kindFilter !== 'all' || scopeFilter !== 'all';
+      const countLabel = function (filtered, total) {
+        return hasFilters ? `${filtered}/${total}` : String(total);
+      };
+      const previewSelection = preview?.selection || null;
+      const previewMap = new Map();
+      if (previewSelection) {
+        for (const entry of previewSelection.project || []) previewMap.set(entry.id, entry);
+        for (const entry of previewSelection.task || []) previewMap.set(entry.id, entry);
+      }
+      const previewTask = preview?.taskId || null;
+      const previewProjectId = preview?.projectId || null;
+
+      function briefState(item) {
+        if (!previewSelection || item.status !== 'active' || !item.projectId) return null;
+        if (item.projectId !== previewProjectId) return null;
+        if (previewTask) {
+          if (item.scope === 'task' && item.taskId !== previewTask) return null;
+        } else if (item.scope !== 'project') {
+          return null;
+        }
+        const entry = previewMap.get(item.id);
+        return entry ? { included: true, entry } : { included: false };
+      }
+
       function memoryRow(item, pending) {
+        const archived = item.status === 'archived';
         const meta = [
           h('span', { className: 'tb-chip', key: 'kind' }, memoryKindLabel(t, item.kind)),
           h('span', { className: 'tb-chip', key: 'scope' }, item.scope === 'project' ? t('memoryScopeProject') : t('memoryScopeTask')),
@@ -1850,49 +2092,156 @@ window.__ModuleLoader__.load({
         if (item.confidence !== null && item.confidence !== undefined) {
           meta.push(h('span', { className: 'tb-memory-meta', key: 'confidence' }, t('memoryConfidence', { n: Math.round(item.confidence * 100) })));
         }
+        if (!pending && item.pinned) {
+          meta.push(h('span', { className: 'tb-chip', key: 'pinned' }, t('memoryPinned')));
+        }
+        if (!pending && item.importance !== undefined && item.importance !== null) {
+          meta.push(h('span', { className: 'tb-memory-meta', key: 'importance' }, `${t('memoryImportance')} ${item.importance}`));
+        }
+        if (archived) meta.push(h('span', { className: 'tb-chip', key: 'archived' }, t('memoryArchivedSection')));
+        const brief = briefState(item);
+        if (brief) {
+          meta.push(h('span', {
+            className: 'tb-chip' + (brief.included ? ' tb-chip-brief' : ''),
+            key: 'brief',
+            title: t('memoryBriefSortHint'),
+          }, brief.included ? t('memoryBriefIncluded', { n: brief.entry.rank }) : t('memoryBriefExcluded')));
+        }
+        const editing = !pending && editingId === item.id;
         return h('div', { className: 'tb-memory-item', key: item.id },
           h('div', { className: 'tb-memory-head' }, meta),
-          h('h4', { className: 'tb-memory-title' }, item.title),
-          h('p', { className: 'tb-memory-body' }, item.body),
-          item.rationale ? h('div', { className: 'tb-memory-meta' }, item.rationale) : null,
-          item.alternatives ? h('div', { className: 'tb-memory-meta' }, item.alternatives) : null,
-          pending
-            ? h('div', { className: 'tb-memory-actions' },
-              h('button', {
-                type: 'button',
-                className: 'tb-btn tb-btn-primary',
-                disabled: busy,
-                onClick: function () { void decide(item.id, 'promote'); },
-              }, t('memoryApprove')),
-              h('button', {
-                type: 'button',
-                className: 'tb-btn',
-                disabled: busy,
-                onClick: function () { void decide(item.id, 'reject'); },
-              }, t('memoryReject'))
+          editing
+            ? h('div', { className: 'tb-memory-edit' },
+              h('div', { className: 'tb-field' },
+                h('span', { className: 'tb-label' }, t('memoryFilterKind')),
+                h('select', {
+                  className: 'tb-select',
+                  value: editKind,
+                  disabled: busy,
+                  onChange: function (event) { setEditKind(event.target.value); },
+                }, MEMORY_KIND_VALUES.map(function (kind) {
+                  return h('option', { value: kind, key: kind }, memoryKindLabel(t, kind));
+                }))
+              ),
+              h('div', { className: 'tb-field' },
+                h('span', { className: 'tb-label' }, t('memoryFieldTitle')),
+                h('input', {
+                  className: 'tb-input',
+                  value: editTitle,
+                  maxLength: 200,
+                  onChange: function (event) { setEditTitle(event.target.value); },
+                })
+              ),
+              h('div', { className: 'tb-field' },
+                h('span', { className: 'tb-label' }, t('memoryFieldBody')),
+                h('textarea', {
+                  className: 'tb-textarea',
+                  value: editBody,
+                  onChange: function (event) { setEditBody(event.target.value); },
+                })
+              ),
+              h('div', { className: 'tb-field' },
+                h('span', { className: 'tb-label' }, t('memoryFieldRationale')),
+                h('textarea', {
+                  className: 'tb-textarea',
+                  value: editRationale,
+                  onChange: function (event) { setEditRationale(event.target.value); },
+                })
+              ),
+              h('div', { className: 'tb-field' },
+                h('span', { className: 'tb-label' }, t('memoryFieldAlternatives')),
+                h('textarea', {
+                  className: 'tb-textarea',
+                  value: editAlternatives,
+                  onChange: function (event) { setEditAlternatives(event.target.value); },
+                })
+              ),
+              h('div', { className: 'tb-memory-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'tb-btn tb-btn-primary',
+                  disabled: busy,
+                  onClick: function () { void saveEdit(item.id); },
+                }, t('save')),
+                h('button', {
+                  type: 'button',
+                  className: 'tb-btn',
+                  disabled: busy,
+                  onClick: cancelEdit,
+                }, t('cancel'))
+              )
             )
-            : h('div', { className: 'tb-memory-actions' },
-              h('button', {
-                type: 'button',
-                className: 'tb-btn',
-                disabled: busy,
-                onClick: function () { void archive(item.id); },
-              }, t('memoryArchive'))
+            : h(React.Fragment, null,
+              h('h4', { className: 'tb-memory-title' }, item.title),
+              h('p', { className: 'tb-memory-body' }, item.body),
+              item.rationale ? h('div', { className: 'tb-memory-meta' }, item.rationale) : null,
+              item.alternatives ? h('div', { className: 'tb-memory-meta' }, item.alternatives) : null,
+              pending
+                ? h('div', { className: 'tb-memory-actions' },
+                  h('button', {
+                    type: 'button',
+                    className: 'tb-btn tb-btn-primary',
+                    disabled: busy,
+                    onClick: function () { void decide(item.id, 'promote'); },
+                  }, t('memoryApprove')),
+                  h('button', {
+                    type: 'button',
+                    className: 'tb-btn',
+                    disabled: busy,
+                    onClick: function () { void decide(item.id, 'reject'); },
+                  }, t('memoryReject'))
+                )
+                : archived
+                  ? h('div', { className: 'tb-memory-actions' },
+                    h('button', {
+                      type: 'button',
+                      className: 'tb-btn',
+                      disabled: busy,
+                      onClick: function () { void restore(item.id); },
+                    }, t('memoryRestore'))
+                  )
+                  : h('div', { className: 'tb-memory-actions' },
+                    h('button', {
+                      type: 'button',
+                      className: 'tb-btn',
+                      disabled: busy,
+                      onClick: function () { void updateItem(item.id, { pinned: !item.pinned }); },
+                    }, item.pinned ? t('memoryUnpin') : t('memoryPin')),
+                    h('label', { className: 'tb-memory-importance', title: t('memoryImportanceHint') },
+                      h('span', null, t('memoryImportance')),
+                      h('select', {
+                        className: 'tb-select',
+                        value: String(item.importance ?? 0),
+                        disabled: busy,
+                        onChange: function (event) {
+                          void updateItem(item.id, { importance: Number(event.target.value) });
+                        },
+                      }, [0, 1, 2, 3, 4, 5].map(function (value) {
+                        return h('option', { value: String(value), key: value }, String(value));
+                      }))
+                    ),
+                    h('button', {
+                      type: 'button',
+                      className: 'tb-btn',
+                      disabled: busy,
+                      onClick: function () { startEdit(item); },
+                    }, t('memoryEdit')),
+                    h('button', {
+                      type: 'button',
+                      className: 'tb-btn',
+                      disabled: busy,
+                      onClick: function () { void archive(item.id); },
+                    }, t('memoryArchive'))
+                  )
             )
         );
       }
-
-      const jobCounts = data?.extractor?.counts || {};
-      const activeJobs = (jobCounts.pending ?? 0) + (jobCounts.running ?? 0);
-      const draining = data?.extractor?.draining === true;
-      const candidates = data?.candidates || [];
-      const items = data?.items || [];
-      const scanning = busy || activeJobs > 0 || draining;
 
       return h(CoreDialog, {
         title: t('memoryTitle'),
         onClose: props.onClose,
         Portal: props.Portal,
+        wide: true,
         footer: h('button', { type: 'button', className: 'tb-btn', onClick: props.onClose }, t('close')),
       },
         h('div', { className: 'tb-field' },
@@ -1936,22 +2285,142 @@ window.__ModuleLoader__.load({
           ),
           scanNotice ? h('div', { className: 'tb-note' }, scanNotice) : null
         ),
+        h('div', { className: 'tb-field' },
+          h('div', { className: 'tb-memory-filters' },
+            h('input', {
+              type: 'search',
+              className: 'tb-input',
+              placeholder: t('memorySearchPlaceholder'),
+              'aria-label': t('memorySearchPlaceholder'),
+              value: query,
+              onChange: function (event) { setQuery(event.target.value); },
+            }),
+            h('label', { className: 'tb-memory-filter' },
+              h('span', null, t('memoryFilterKind')),
+              h('select', {
+                className: 'tb-select',
+                value: kindFilter,
+                'aria-label': t('memoryFilterKind'),
+                title: t('memoryFilterKind'),
+                onChange: function (event) { setKindFilter(event.target.value); },
+              },
+                h('option', { value: 'all' }, t('memoryFilterAll')),
+                MEMORY_KIND_VALUES.map(function (kind) {
+                  return h('option', { value: kind, key: kind }, memoryKindLabel(t, kind));
+                })
+              )
+            ),
+            h('label', { className: 'tb-memory-filter' },
+              h('span', null, t('memoryFilterScope')),
+              h('select', {
+                className: 'tb-select',
+                value: scopeFilter,
+                'aria-label': t('memoryFilterScope'),
+                title: t('memoryFilterScope'),
+                onChange: function (event) { setScopeFilter(event.target.value); },
+              },
+                h('option', { value: 'all' }, t('memoryFilterAll')),
+                h('option', { value: 'project' }, t('memoryScopeProject')),
+                h('option', { value: 'task' }, t('memoryScopeTask'))
+              )
+            ),
+            h('label', { className: 'tb-check' },
+              h('input', {
+                type: 'checkbox',
+                checked: showArchived,
+                onChange: function (event) { setShowArchived(event.target.checked); },
+              }),
+              h('span', null, t('memoryShowArchived'))
+            )
+          )
+        ),
+        h('div', { className: 'tb-field' },
+          h('span', { className: 'tb-label' }, t('memoryBriefPreview')),
+          projectId === 'all'
+            ? h('div', { className: 'tb-note' }, t('memoryBriefChooseProject'))
+            : h(React.Fragment, null,
+              h('div', { className: 'tb-row-actions' },
+                h('select', {
+                  className: 'tb-select',
+                  value: effectivePreviewTaskId,
+                  'aria-label': t('memoryBriefTarget'),
+                  title: t('memoryBriefTarget'),
+                  onChange: function (event) { setPreviewTaskId(event.target.value); },
+                },
+                  h('option', { value: '' }, t('memoryBriefProject')),
+                  projectTasks.map(function (task) {
+                    return h('option', { value: task.id, key: task.id }, task.title);
+                  })
+                ),
+                h('button', {
+                  type: 'button',
+                  className: 'tb-btn',
+                  disabled: previewLoading,
+                  onClick: function () { void loadPreview(); },
+                }, t('memoryBriefRefresh'))
+              ),
+              previewError ? h('div', { className: 'tb-error' }, String(previewError.message || previewError)) : null,
+              preview
+                ? h('div', { className: 'tb-brief-preview' },
+                  h('div', { className: 'tb-brief-summary' }, previewTask
+                    ? t('memoryBriefSummary', {
+                      projectSelected: previewSelection?.project?.length ?? 0,
+                      projectLimit: previewSelection?.limits?.project ?? 0,
+                      projectTotal: previewSelection?.totals?.project ?? 0,
+                      taskSelected: previewSelection?.task?.length ?? 0,
+                      taskLimit: previewSelection?.limits?.task ?? 0,
+                      taskTotal: previewSelection?.totals?.task ?? 0,
+                    })
+                    : t('memoryBriefSummaryProject', {
+                      projectSelected: previewSelection?.project?.length ?? 0,
+                      projectLimit: previewSelection?.limits?.project ?? 0,
+                      projectTotal: previewSelection?.totals?.project ?? 0,
+                    })),
+                  h('div', { className: 'tb-note' }, t('memoryBriefSortHint')),
+                  h('div', { className: 'tb-brief-selection' },
+                    ((previewSelection?.project || []).concat(previewSelection?.task || [])).map(function (entry) {
+                      return h('div', { className: 'tb-brief-row', key: entry.id },
+                        h('span', { className: 'tb-chip' }, entry.scope === 'project' ? t('memoryScopeProject') : t('memoryScopeTask')),
+                        h('span', { className: 'tb-brief-rank' }, '#' + entry.rank),
+                        h('span', { className: 'tb-brief-title', title: entry.title }, entry.title),
+                        h('span', { className: 'tb-memory-meta' }, entry.pinned ? t('memoryPinned') : `${t('memoryImportance')} ${entry.importance}`)
+                      );
+                    })
+                  ),
+                  h('details', { className: 'tb-brief-details' },
+                    h('summary', null, t('memoryBriefText')),
+                    h('pre', { className: 'tb-brief-text' }, preview.text)
+                  )
+                )
+                : previewLoading ? h('div', { className: 'tb-note' }, t('loading')) : null
+            )
+        ),
         error ? h('div', { className: 'tb-error' }, String(error.message || error)) : null,
         loading && !data ? h('div', { className: 'tb-note' }, t('loading')) : null,
         data
           ? h(React.Fragment, null,
             h('div', { className: 'tb-field' },
-              h('span', { className: 'tb-label' }, `${t('memoryPendingSection')} (${candidates.length})`)
+              h('span', { className: 'tb-label' }, `${t('memoryPendingSection')} (${countLabel(candidates.length, allCandidates.length)})`)
             ),
             candidates.length === 0
               ? h('div', { className: 'tb-note' }, t('memoryNoPending'))
               : h('div', { className: 'tb-memory-list' }, candidates.map(function (item) { return memoryRow(item, true); })),
             h('div', { className: 'tb-field' },
-              h('span', { className: 'tb-label' }, `${t('memoryActiveSection')} (${items.length})`)
+              h('span', { className: 'tb-label' }, `${t('memoryActiveSection')} (${countLabel(activeItems.length, activeAll.length)})`)
             ),
-            items.length === 0
+            activeItems.length === 0
               ? h('div', { className: 'tb-note' }, t('memoryNoActive'))
-              : h('div', { className: 'tb-memory-list' }, items.map(function (item) { return memoryRow(item, false); }))
+              : h('div', { className: 'tb-memory-list' }, activeItems.map(function (item) { return memoryRow(item, false); })),
+            showArchived
+              ? h(React.Fragment, null,
+                h('div', { className: 'tb-field' },
+                  h('span', { className: 'tb-label' }, `${t('memoryArchivedSection')} (${countLabel(archivedItems.length, archivedAll.length)})`)
+                ),
+                archivedItems.length === 0
+                  ? h('div', { className: 'tb-note' }, t('memoryNoArchived'))
+                  : h('div', { className: 'tb-memory-list' }, archivedItems.map(function (item) { return memoryRow(item, false); }))
+              )
+              : null
           )
           : null
       );
@@ -3320,6 +3789,7 @@ window.__ModuleLoader__.load({
           ? h(MemoryDialog, {
             Portal,
             projects,
+            tasks,
             initialProjectId: viewMode === 'projects'
               ? projectViewId
               : (projectFilter === 'all' ? 'all' : projectFilter),
@@ -3775,6 +4245,22 @@ window.__ModuleLoader__.load({
       '.tb-memory-meta{font-size:10.5px;color:var(--dsw-alias-label-tertiary);line-height:1.4;min-width:0}',
       '.tb-memory-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}',
       '.tb-memory-item .tb-btn{padding:4px 8px;font-size:11px}',
+      '.tb-memory-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
+      '.tb-memory-filters .tb-input{flex:1;min-width:160px}',
+      '.tb-memory-filters .tb-select{width:auto;min-width:108px}',
+      '.tb-memory-importance{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.tb-memory-importance .tb-select{width:auto;min-width:62px;padding:3px 6px;font-size:11px}',
+      '.tb-memory-edit{display:flex;flex-direction:column;gap:8px}',
+      '.tb-memory-edit .tb-textarea{min-height:64px}',
+      '.tb-chip-brief{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-1)}',
+      '.tb-brief-preview{display:flex;flex-direction:column;gap:6px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:9px 10px}',
+      '.tb-brief-summary{font-size:11.5px;color:var(--dsw-alias-label-secondary);line-height:1.45}',
+      '.tb-brief-selection{display:flex;flex-direction:column;gap:4px;max-height:180px;overflow:auto;padding-right:2px}',
+      '.tb-brief-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;min-width:0}',
+      '.tb-brief-rank{font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:10.5px;color:var(--dsw-alias-label-tertiary);flex:none}',
+      '.tb-brief-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px}',
+      '.tb-brief-details summary{cursor:pointer;font-size:11.5px;color:var(--dsw-alias-label-secondary)}',
+      '.tb-brief-text{margin:6px 0 0;font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:10.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:8px}',
       '.tb-session-toggle{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;padding:3px 0;text-align:left;cursor:pointer}',
       '.tb-session-toggle:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}',
       '.tb-chip-auto{border-color:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-bg-layer-1)}',
