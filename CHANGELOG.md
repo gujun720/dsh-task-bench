@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.1
+
+- Add a **Memory** entry in the project header and Project details dialog. It opens the Memory dialog for that project directly (project selected automatically); the All projects cards are left unchanged.
+- Update README and detail docs to mention the project-level memory entry.
+
 ## 0.12.0
 
 - Add **memory curation** to the Memory dialog: free-text search, kind filter, scope filter, show-archived, pin/unpin, editable importance (0-5), inline content editing (kind, title, body, rationale, alternatives), and archive/restore.

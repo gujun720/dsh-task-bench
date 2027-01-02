@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-bench",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "type": "module",
   "description": "Execution Center and Projects & tasks for DeepSeek Harness: session attention, projects, tasks, search, details, project editing/status/archive/delete, task relations, linked sessions, auto-adopted memory with curation and Brief preview, and automations.",
   "exports": {

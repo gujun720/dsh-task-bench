@@ -157,7 +157,9 @@ edits items through `updateMemoryItem` (pin, importance, kind, title, body, rati
 alternatives), restores archived items through `restoreMemoryItem`, and previews a project
 or task Brief through `buildTaskBrief` / `buildProjectBrief`. Those builders return
 `selection` metadata: selected item IDs, scope, rank, pinned/importance, limits (10 project /
-6 task), and active totals. The preview and the injected Brief use the same ordering.
+6 task), and active totals. The preview and the injected Brief use the same ordering. The
+project header and `ProjectDetailDialog` expose a `Memory` entry that opens the dialog with
+`initialProjectId` set to that project.
 
 ## Automation service
 

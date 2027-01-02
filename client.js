@@ -2563,6 +2563,12 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button',
             className: 'tb-btn',
+            key: 'memory',
+            onClick: function () { props.onOpenMemory(project.id); },
+          }, t('memory')),
+          h('button', {
+            type: 'button',
+            className: 'tb-btn',
             key: 'edit',
             onClick: function () { props.onEditProject(project.id); },
           }, t('editProject')),
@@ -3108,6 +3114,11 @@ window.__ModuleLoader__.load({
                   className: 'tb-btn',
                   onClick: function () { props.onEditProject(project.id); },
                 }, t('edit')),
+                h('button', {
+                  type: 'button',
+                  className: 'tb-btn',
+                  onClick: function () { props.onOpenMemory(project.id); },
+                }, t('memory')),
                 project.id !== 'inbox'
                   ? h('button', {
                     type: 'button',
@@ -3430,6 +3441,10 @@ window.__ModuleLoader__.load({
         setDialog({ type: 'editProject', projectId });
       }
 
+      function openMemory(projectId) {
+        setDialog({ type: 'memory', projectId: projectId || null });
+      }
+
       async function setProjectStatus(projectId, status) {
         try {
           await coreCall('updateProject', { projectId, status });
@@ -3694,6 +3709,7 @@ window.__ModuleLoader__.load({
             onOpenTask: openTaskDetail,
             onOpenProjectDetail: openProjectDetail,
             onEditProject: openProjectEdit,
+            onOpenMemory: openMemory,
             onSetProjectStatus: setProjectStatus,
             onDeleteProject: openDeleteProject,
             onAddRelation: addRelation,
@@ -3790,9 +3806,9 @@ window.__ModuleLoader__.load({
             Portal,
             projects,
             tasks,
-            initialProjectId: viewMode === 'projects'
+            initialProjectId: dialog?.projectId || (viewMode === 'projects'
               ? projectViewId
-              : (projectFilter === 'all' ? 'all' : projectFilter),
+              : (projectFilter === 'all' ? 'all' : projectFilter)),
             onClose: function () { setDialog(null); },
             onChanged: async function () { await load(false); },
           })
@@ -3880,6 +3896,7 @@ window.__ModuleLoader__.load({
             onClose: function () { setDialog(null); },
             onOpenProject: openProject,
             onEditProject: openProjectEdit,
+            onOpenMemory: openMemory,
             onSetProjectStatus: setProjectStatus,
             onDeleteProject: openDeleteProject,
             onOpenTask: openTaskDetail,
